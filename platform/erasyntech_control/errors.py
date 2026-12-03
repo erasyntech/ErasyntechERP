@@ -31,3 +31,15 @@ class TenantNotActive(ControlDatabaseError):
 
 class TenantUnavailable(ControlDatabaseError):
     """The tenant is active but has no usable database connection."""
+
+
+class ModuleBlockedError(ControlDatabaseError):
+    """The module is blocked or its classification is unresolved."""
+
+
+class HealthcareResearchOnlyError(ControlDatabaseError):
+    """The module is reserved for Healthcare research and cannot be granted."""
+
+
+class ModuleNotAvailableError(ControlDatabaseError):
+    """The module is deprecated or otherwise not available for new grants."""

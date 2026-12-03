@@ -10,7 +10,10 @@ def test_core_migration_is_recorded(conn: psycopg.Connection) -> None:
     rows = conn.execute(
         "select version from schema_migration order by version"
     ).fetchall()
-    assert [row["version"] for row in rows] == ["001_control_db_core"]
+    assert [row["version"] for row in rows] == [
+        "001_control_db_core",
+        "002_module_registry_and_entitlements",
+    ]
 
 
 def test_apply_migrations_is_idempotent(conn: psycopg.Connection) -> None:
@@ -26,7 +29,15 @@ def test_expected_tables_exist(conn: psycopg.Connection) -> None:
         """
     ).fetchall()
     tables = {row["table_name"] for row in rows}
-    assert {"customer", "tenant", "database_connection", "schema_migration"} <= tables
+    assert {
+        "customer",
+        "tenant",
+        "database_connection",
+        "schema_migration",
+        "module_registry",
+        "module_entitlement",
+        "module_activation_sync",
+    } <= tables
 
 
 def test_connection_registry_has_no_password_column(conn: psycopg.Connection) -> None:
@@ -48,7 +59,10 @@ def test_updated_at_trigger_is_installed(conn: psycopg.Connection, create_tenant
         select tgname
           from pg_trigger
          where tgrelid in ('customer'::regclass, 'tenant'::regclass,
-                           'database_connection'::regclass)
+                           'database_connection'::regclass,
+                           'module_registry'::regclass,
+                           'module_entitlement'::regclass,
+                           'module_activation_sync'::regclass)
            and not tgisinternal
         """
     ).fetchall()
@@ -57,6 +71,9 @@ def test_updated_at_trigger_is_installed(conn: psycopg.Connection, create_tenant
         "customer_set_updated_at",
         "tenant_set_updated_at",
         "database_connection_set_updated_at",
+        "module_registry_set_updated_at",
+        "module_entitlement_set_updated_at",
+        "module_activation_sync_set_updated_at",
     }
 
     tenant = create_tenant()

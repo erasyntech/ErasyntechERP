@@ -23,6 +23,7 @@ from erasyntech_control import (
     Customer,
     CustomerRepository,
     DatabaseConnection,
+    EntitlementService,
     Tenant,
     TenantRepository,
     TenantResolver,
@@ -63,7 +64,10 @@ def control_dsn() -> Iterator[str]:
 def migrated(control_dsn: str) -> list[str]:
     with psycopg.connect(control_dsn, autocommit=True) as connection:
         applied = apply_migrations(connection)
-    assert applied == ["001_control_db_core"], applied
+    assert applied == [
+        "001_control_db_core",
+        "002_module_registry_and_entitlements",
+    ], applied
     return applied
 
 
@@ -93,6 +97,11 @@ def repos(conn: psycopg.Connection) -> Repositories:
         connections=connections,
         resolver=resolver,
     )
+
+
+@pytest.fixture()
+def entitlements(conn: psycopg.Connection) -> EntitlementService:
+    return EntitlementService(conn)
 
 
 @pytest.fixture()

@@ -151,3 +151,153 @@ def coerce_uuid(value: object, field: str) -> UUID:
         return UUID(str(value))
     except (TypeError, ValueError, AttributeError) as exc:
         raise ValidationError(f"{field} must be a UUID") from exc
+
+
+class ModuleClassification(str, Enum):
+    COMMON_CORE = "common_core"
+    COMMON_SUPPORTING = "common_supporting"
+    INDUSTRY_CANDIDATE = "industry_candidate"
+    OPTIONAL_ADVANCED = "optional_advanced"
+    CUSTOM_SAAS = "custom_saas"
+    UNRESOLVED = "unresolved"
+
+
+class ModuleStatus(str, Enum):
+    AVAILABLE = "available"
+    DEPRECATED = "deprecated"
+    BLOCKED = "blocked"
+
+
+class MappingStatus(str, Enum):
+    VERIFIED = "verified"
+    INFERRED = "inferred"
+    UNVERIFIED = "unverified"
+    CONFLICT = "conflict"
+    BLOCKED = "blocked"
+
+
+class EntitlementSource(str, Enum):
+    PLAN_BASE = "plan_base"
+    PLAN_OPTIONAL = "plan_optional"
+    ADDON = "addon"
+    CUSTOM = "custom"
+    TRIAL = "trial"
+    PLATFORM = "platform"
+
+
+class ActivationState(str, Enum):
+    AVAILABLE = "available"
+    ACTIVATING = "activating"
+    ACTIVE = "active"
+    DEACTIVATING = "deactivating"
+    INACTIVE = "inactive"
+    FAILED = "failed"
+    INCOMPATIBLE = "incompatible"
+
+
+class SyncStatus(str, Enum):
+    SYNCED = "synced"
+    PENDING = "pending"
+    DRIFT_DETECTED = "drift_detected"
+    ERROR = "error"
+
+
+@dataclass(frozen=True, slots=True)
+class Module:
+    module_id: UUID
+    module_code: str
+    module_name: str
+    classification: ModuleClassification
+    tryton_module_name: str | None
+    is_custom_saas: bool
+    activation_priority: int
+    is_healthcare_research_only: bool
+    status: ModuleStatus
+    mapping_status: MappingStatus
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> "Module":
+        return cls(
+            module_id=row["module_id"],
+            module_code=row["module_code"],
+            module_name=row["module_name"],
+            classification=ModuleClassification(row["classification"]),
+            tryton_module_name=row["tryton_module_name"],
+            is_custom_saas=row["is_custom_saas"],
+            activation_priority=row["activation_priority"],
+            is_healthcare_research_only=row["is_healthcare_research_only"],
+            status=ModuleStatus(row["status"]),
+            mapping_status=MappingStatus(row["mapping_status"]),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ModuleEntitlement:
+    entitlement_id: UUID
+    tenant_id: UUID
+    module_id: UUID
+    entitled: bool
+    source: EntitlementSource
+    valid_from: datetime
+    valid_until: datetime | None
+    feature_flags: dict[str, Any]
+    limits: dict[str, Any]
+    granted_by: str
+    grant_reason: str | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> "ModuleEntitlement":
+        return cls(
+            entitlement_id=row["entitlement_id"],
+            tenant_id=row["tenant_id"],
+            module_id=row["module_id"],
+            entitled=row["entitled"],
+            source=EntitlementSource(row["source"]),
+            valid_from=row["valid_from"],
+            valid_until=row["valid_until"],
+            feature_flags=row["feature_flags"],
+            limits=row["limits"],
+            granted_by=row["granted_by"],
+            grant_reason=row["grant_reason"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class ModuleActivation:
+    sync_id: UUID
+    tenant_id: UUID
+    module_id: UUID
+    activation_state: ActivationState
+    tryton_module_state: str | None
+    activated_at: datetime | None
+    deactivated_at: datetime | None
+    last_synced_at: datetime
+    sync_status: SyncStatus
+    drift_details: dict[str, Any] | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def from_row(cls, row: dict[str, Any]) -> "ModuleActivation":
+        return cls(
+            sync_id=row["sync_id"],
+            tenant_id=row["tenant_id"],
+            module_id=row["module_id"],
+            activation_state=ActivationState(row["activation_state"]),
+            tryton_module_state=row["tryton_module_state"],
+            activated_at=row["activated_at"],
+            deactivated_at=row["deactivated_at"],
+            last_synced_at=row["last_synced_at"],
+            sync_status=SyncStatus(row["sync_status"]),
+            drift_details=row["drift_details"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )

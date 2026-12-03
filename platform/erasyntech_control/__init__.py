@@ -11,10 +11,20 @@ See ADR-002 (Accepted) and ``sql/001_control_db_core.sql`` for scope notes.
 """
 
 from .config import ControlDatabaseConfig
+from .entitlements import (
+    AccessDenialReason,
+    EntitlementService,
+    ModuleAccessDecision,
+    ModuleActivationRepository,
+    ModuleEntitlementRepository,
+)
 from .errors import (
     ControlDatabaseError,
     DuplicateEntityError,
+    HealthcareResearchOnlyError,
     InvalidTransitionError,
+    ModuleBlockedError,
+    ModuleNotAvailableError,
     NotFoundError,
     TenantAccessDenied,
     TenantNotActive,
@@ -24,12 +34,22 @@ from .errors import (
 from .lifecycle import ALLOWED_TRANSITIONS, TenantStatus, ensure_transition
 from .migrations import apply_migrations
 from .models import (
+    ActivationState,
     ConnectionStatus,
     Customer,
     CustomerStatus,
     DatabaseConnection,
+    EntitlementSource,
+    MappingStatus,
+    Module,
+    ModuleActivation,
+    ModuleClassification,
+    ModuleEntitlement,
+    ModuleStatus,
+    SyncStatus,
     Tenant,
 )
+from .modules import ModuleRegistryRepository
 from .repositories import (
     ConnectionRegistryRepository,
     CustomerRepository,
@@ -39,6 +59,8 @@ from .resolution import AuthenticatedPrincipal, TenantResolver, TenantRuntime
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
+    "AccessDenialReason",
+    "ActivationState",
     "AuthenticatedPrincipal",
     "ConnectionRegistryRepository",
     "ConnectionStatus",
@@ -49,8 +71,24 @@ __all__ = [
     "CustomerStatus",
     "DatabaseConnection",
     "DuplicateEntityError",
+    "EntitlementService",
+    "EntitlementSource",
+    "HealthcareResearchOnlyError",
     "InvalidTransitionError",
+    "MappingStatus",
+    "Module",
+    "ModuleAccessDecision",
+    "ModuleActivation",
+    "ModuleActivationRepository",
+    "ModuleBlockedError",
+    "ModuleClassification",
+    "ModuleEntitlement",
+    "ModuleEntitlementRepository",
+    "ModuleNotAvailableError",
+    "ModuleRegistryRepository",
+    "ModuleStatus",
     "NotFoundError",
+    "SyncStatus",
     "Tenant",
     "TenantAccessDenied",
     "TenantNotActive",

@@ -2,18 +2,21 @@
 
 Foundation of the SaaS control database described by **ADR-002** (Accepted):
 database per customer, with one central PostgreSQL database that owns the
-customer registry, tenant registry, database connection registry and tenant
-lifecycle.
+customer registry, tenant registry, database connection registry, tenant
+lifecycle, module registry and per-tenant module entitlements.
 
-## Implemented in this slice
+## Implemented
 
 | Area | Location |
 |---|---|
-| Schema migration 001 (customer, tenant, database_connection) | `erasyntech_control/sql/001_control_db_core.sql` |
+| Migration 001 (customer, tenant, database_connection) | `erasyntech_control/sql/001_control_db_core.sql` |
+| Migration 002 (module_registry, module_entitlement, module_activation_sync) | `erasyntech_control/sql/002_module_registry_and_entitlements.sql` |
 | Migration ledger + checksums | `erasyntech_control/migrations.py` |
-| Repositories (parameterised SQL) | `erasyntech_control/repositories.py` |
+| Control repositories (parameterised SQL) | `erasyntech_control/repositories.py` |
 | Tenant lifecycle state machine | `erasyntech_control/lifecycle.py` |
 | Server-side tenant authorization | `erasyntech_control/resolution.py` |
+| Module registry reader | `erasyntech_control/modules.py` |
+| Entitlements, activation mirror, fail-closed access evaluation | `erasyntech_control/entitlements.py` |
 | Domain validation | `erasyntech_control/validation.py` |
 | Integration tests | `tests/` |
 
@@ -23,16 +26,57 @@ These depend on decisions that are still open and must not be assumed:
 
 - **No application-server enforcement layer** — ADR-003 is Proposed.
 - **No row-level security policies** — enforcement location is undecided; tenant
-  isolation is enforced by `TenantResolver` for now.
+  isolation is enforced by `TenantResolver` / `EntitlementService` for now.
 - **No subscription plans, pricing or tiers** — BRD §13 / SRS §9.3 not approved.
-- **No module registry or entitlements** — next slice.
+  There is no plan-to-entitlement derivation; every grant is explicit.
+- **No Tryton dependency graph or activation ordering** — GAP-001 is OPEN.
+  Every seeded module keeps the neutral `activation_priority = 100`.
 - **No plaintext credentials** — only `encrypted_password_ref` (external secret
   store reference) is stored; ADR-002 §5 / DR-013.
 
-Schema note: the conceptual design lists `tenant.db_connection_id` **and**
-`database_connection.tenant_id`. That is circular, so this implementation keeps
-only `database_connection.tenant_id UNIQUE` (one connection per tenant, which is
-what the conceptual model requires).
+Schema notes:
+
+- The conceptual design lists `tenant.db_connection_id` **and**
+  `database_connection.tenant_id`. That is circular, so this implementation keeps
+  only `database_connection.tenant_id UNIQUE` (one connection per tenant).
+- `module_registry.tryton_module_name` stores the **primary** Tryton module only.
+  The full 1:many mapping stays in `planning/module-planning/MOD-ID-TRYTON-MAPPING.md`
+  and is not duplicated here.
+- `module_entitlement.granted_by` stores the authenticated platform principal
+  subject. Platform user accounts are not part of this slice, so no FK is used.
+
+## Module registry status
+
+Migration 002 seeds MOD-01..MOD-20 from the Task 4.1 catalog
+(`COMMON-ERP-MODULE-CATALOG-AND-CLASSIFICATION.md` §6.1).
+
+- **MOD-09 Payroll** is `status = 'blocked'`, `classification = 'unresolved'`
+  and cannot be granted or activated.
+- **Healthcare flag**: no MOD-01..MOD-20 entry is healthcare-specific. Per
+  `MODULE-ACTIVATION-RULES-V2` Rule B-03 and `MOD-ID-TRYTON-MAPPING.md` §5.3,
+  Healthcare industry capabilities are RESEARCH_ONLY and outside this catalog.
+  `is_healthcare_research_only` and its enforcement remain in place for a future
+  authorized Healthcare module. No flag is invented for existing modules.
+- **Mapping conflict**: `MOD-ID-TRYTON-MAPPING.md` assigns different business
+  capabilities than the Task 4.1 catalog for MOD-05, 07, 08, 10, 16, 17, 18, 19
+  and 20. Those nine rows are seeded with `mapping_status = 'conflict'` and
+  `tryton_module_name = NULL`. Neither side is silently chosen.
+
+## Entitlement rules
+
+`EntitlementService.evaluate()` allows access only when all of the following are
+true, and denies otherwise:
+
+1. The module is registered, `status = 'available'`, not `unresolved`, and not
+   healthcare research-only.
+2. The tenant is `active` and its customer is `active`.
+3. An entitlement exists for `(tenant, module)` with `entitled = true`, and the
+   current time is inside `[valid_from, valid_until)`.
+4. An activation mirror row exists with `activation_state = 'active'`.
+
+`EntitlementService.evaluate_for(principal, ...)` additionally requires the
+tenant to be in the authenticated principal's grants; tenants outside the grant
+set return `access_denied`, indistinguishable from a missing tenant.
 
 ## Local development
 

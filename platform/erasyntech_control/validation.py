@@ -12,6 +12,7 @@ IANA timezone lookup). No currency, language or tax values are invented.
 from __future__ import annotations
 
 import re
+from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .errors import ValidationError
@@ -23,6 +24,7 @@ _LANGUAGE = re.compile(r"^[a-z]{2}$")
 _DATABASE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
 _CONNECTION_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_.$-]{0,62}$")
 _SECRET_REFERENCE = re.compile(r"^(vault|secretsmanager|env|file)://\S+$")
+_MODULE_CODE = re.compile(r"^MOD-[0-9]{2}$")
 
 _SECRET_SCHEMES = ("vault://", "secretsmanager://", "env://", "file://")
 
@@ -198,3 +200,35 @@ def validate_pool_timeout(value: object) -> int:
     if not 1 <= value <= 3600:
         raise ValidationError("pool_timeout must be between 1 and 3600 seconds")
     return value
+
+
+def validate_module_code(value: object) -> str:
+    """Normalise a canonical module code (``MOD-NN``)."""
+
+    text = _require_text(value, "module_code", max_length=20).upper()
+    if not _MODULE_CODE.match(text):
+        raise ValidationError("module_code must look like 'MOD-01'")
+    return text
+
+
+def validate_granted_by(value: object) -> str:
+    return _require_text(value, "granted_by", max_length=255)
+
+
+def validate_grant_reason(value: object | None) -> str | None:
+    if value is None:
+        return None
+    return _require_text(value, "grant_reason", max_length=100)
+
+
+def validate_json_object(value: object, field: str) -> dict:
+    if not isinstance(value, dict):
+        raise ValidationError(f"{field} must be a JSON object")
+    return value
+
+
+def validate_validity_window(
+    valid_from: datetime | None, valid_until: datetime | None
+) -> None:
+    if valid_from is not None and valid_until is not None and valid_until < valid_from:
+        raise ValidationError("valid_until must not be earlier than valid_from")
