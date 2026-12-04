@@ -57,10 +57,14 @@ Migration 002 seeds MOD-01..MOD-20 from the Task 4.1 catalog
   Healthcare industry capabilities are RESEARCH_ONLY and outside this catalog.
   `is_healthcare_research_only` and its enforcement remain in place for a future
   authorized Healthcare module. No flag is invented for existing modules.
-- **Mapping conflict**: `MOD-ID-TRYTON-MAPPING.md` assigns different business
-  capabilities than the Task 4.1 catalog for MOD-05, 07, 08, 10, 16, 17, 18, 19
-  and 20. Those nine rows are seeded with `mapping_status = 'conflict'` and
-  `tryton_module_name = NULL`. Neither side is silently chosen.
+- **Mapping correction (2026-12-04)**: `MOD-ID-TRYTON-MAPPING.md` previously
+  assigned different business capabilities than the Task 4.1 catalog for nine
+  MOD-IDs (MOD-05, 07, 08, 10, 16, 17, 18, 19, 20). The document has been
+  corrected against the canonical catalog. Migration 002 was written *before*
+  that correction and still seeds all nine with `mapping_status = 'conflict'`
+  and `tryton_module_name = NULL`; migrations are checksummed and must not be
+  edited. A forward data migration is required to align the registry (see
+  `MOD-ID-TRYTON-MAPPING.md` §10, F-1).
 
 ## Entitlement rules
 
