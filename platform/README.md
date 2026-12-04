@@ -11,6 +11,7 @@ lifecycle, module registry and per-tenant module entitlements.
 |---|---|
 | Migration 001 (customer, tenant, database_connection) | `erasyntech_control/sql/001_control_db_core.sql` |
 | Migration 002 (module_registry, module_entitlement, module_activation_sync) | `erasyntech_control/sql/002_module_registry_and_entitlements.sql` |
+| Migration 003 (corrected MOD-ID mappings, follow-up F-1) | `erasyntech_control/sql/003_correct_module_mapping_status.sql` |
 | Migration ledger + checksums | `erasyntech_control/migrations.py` |
 | Control repositories (parameterised SQL) | `erasyntech_control/repositories.py` |
 | Tenant lifecycle state machine | `erasyntech_control/lifecycle.py` |
@@ -57,14 +58,22 @@ Migration 002 seeds MOD-01..MOD-20 from the Task 4.1 catalog
   Healthcare industry capabilities are RESEARCH_ONLY and outside this catalog.
   `is_healthcare_research_only` and its enforcement remain in place for a future
   authorized Healthcare module. No flag is invented for existing modules.
-- **Mapping correction (2026-12-04)**: `MOD-ID-TRYTON-MAPPING.md` previously
-  assigned different business capabilities than the Task 4.1 catalog for nine
-  MOD-IDs (MOD-05, 07, 08, 10, 16, 17, 18, 19, 20). The document has been
-  corrected against the canonical catalog. Migration 002 was written *before*
-  that correction and still seeds all nine with `mapping_status = 'conflict'`
-  and `tryton_module_name = NULL`; migrations are checksummed and must not be
-  edited. A forward data migration is required to align the registry (see
-  `MOD-ID-TRYTON-MAPPING.md` §10, F-1).
+- **Mapping correction (2026-12-04)**: Migration 002 originally seeded nine
+  MOD-IDs (MOD-05, 07, 08, 10, 16, 17, 18, 19, 20) as
+  `mapping_status = 'conflict'` because `MOD-ID-TRYTON-MAPPING.md` used a
+  superseded capability set. Migration 003 forward-corrects those rows against
+  the canonical Task 4.1 catalog and the corrected mapping document, without
+  touching Migration 001/002:
+  - MOD-05 → `product` (verified), MOD-10 → `account_asset` (verified),
+    MOD-08 → `attendance` (inferred, documented only)
+  - MOD-18 verified as base framework (no activatable module);
+    MOD-07/16/19/20 inferred with no module name; MOD-17 unverified
+  - `conflict` now means genuinely unresolved, so no MOD-01..MOD-20 row uses it
+  - `module_id` values are unchanged, so existing entitlements and activation
+    mirrors keep pointing at the same modules
+  The migration is idempotent and fails closed: if any corrected row, the
+  MOD-09 block or the healthcare flag invariant does not hold, it raises and
+  rolls back with no partial data. See `MOD-ID-TRYTON-MAPPING.md` §10, F-1.
 
 ## Entitlement rules
 

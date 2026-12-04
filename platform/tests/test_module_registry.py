@@ -9,16 +9,18 @@ from erasyntech_control import (
     ModuleStatus,
 )
 
-EXPECTED_CONFLICTS = {
-    "MOD-05",
-    "MOD-07",
-    "MOD-08",
-    "MOD-10",
-    "MOD-16",
-    "MOD-17",
-    "MOD-18",
-    "MOD-19",
-    "MOD-20",
+CORRECTED_MOD_ID_MAPPINGS = {
+    # MOD-ID: (mapping_status, primary Tryton module)
+    # Mirrors MOD-ID-TRYTON-MAPPING.md (rev. 2026-12-04) Confidence column.
+    "MOD-05": (MappingStatus.VERIFIED, "product"),
+    "MOD-07": (MappingStatus.INFERRED, None),
+    "MOD-08": (MappingStatus.INFERRED, "attendance"),
+    "MOD-10": (MappingStatus.VERIFIED, "account_asset"),
+    "MOD-16": (MappingStatus.INFERRED, None),
+    "MOD-17": (MappingStatus.UNVERIFIED, None),
+    "MOD-18": (MappingStatus.VERIFIED, None),
+    "MOD-19": (MappingStatus.INFERRED, None),
+    "MOD-20": (MappingStatus.INFERRED, None),
 }
 
 EXPECTED_PRIMARY_TRYTON_NAMES = {
@@ -26,11 +28,65 @@ EXPECTED_PRIMARY_TRYTON_NAMES = {
     "MOD-02": "sale",
     "MOD-03": "purchase",
     "MOD-04": "stock",
+    "MOD-05": "product",
     "MOD-06": "sale",
+    "MOD-08": "attendance",
+    "MOD-10": "account_asset",
     "MOD-11": "project",
     "MOD-12": "timesheet",
     "MOD-13": "production",
 }
+
+# Task 4.1 catalog §6.1, pinned so a registry drift is caught by tests.
+EXPECTED_CATALOG = {
+    "MOD-01": ("Accounting & Finance", ModuleClassification.COMMON_CORE),
+    "MOD-02": ("Sales Management", ModuleClassification.COMMON_CORE),
+    "MOD-03": ("Purchase & Procurement", ModuleClassification.COMMON_CORE),
+    "MOD-04": (
+        "Inventory & Warehouse Management",
+        ModuleClassification.COMMON_CORE,
+    ),
+    "MOD-05": ("Product & Service Management", ModuleClassification.COMMON_CORE),
+    "MOD-06": (
+        "Customer Relationship Management (CRM)",
+        ModuleClassification.INDUSTRY_CANDIDATE,
+    ),
+    "MOD-07": ("Human Resources (HR)", ModuleClassification.OPTIONAL_ADVANCED),
+    "MOD-08": (
+        "Employee Attendance & Leave",
+        ModuleClassification.COMMON_SUPPORTING,
+    ),
+    "MOD-09": ("Payroll", ModuleClassification.UNRESOLVED),
+    "MOD-10": ("Asset Management", ModuleClassification.INDUSTRY_CANDIDATE),
+    "MOD-11": ("Project & Task Management", ModuleClassification.COMMON_CORE),
+    "MOD-12": ("Timesheet Management", ModuleClassification.COMMON_CORE),
+    "MOD-13": ("Manufacturing & Production", ModuleClassification.INDUSTRY_CANDIDATE),
+    "MOD-14": ("Quality Management", ModuleClassification.OPTIONAL_ADVANCED),
+    "MOD-15": ("Document Management", ModuleClassification.INDUSTRY_CANDIDATE),
+    "MOD-16": ("Reporting & Analytics", ModuleClassification.COMMON_SUPPORTING),
+    "MOD-17": (
+        "Notifications & Communication",
+        ModuleClassification.CUSTOM_SAAS,
+    ),
+    "MOD-18": (
+        "User, Role & Permission Management",
+        ModuleClassification.COMMON_CORE,
+    ),
+    "MOD-19": ("Workflow & Approval Management", ModuleClassification.OPTIONAL_ADVANCED),
+    "MOD-20": (
+        "Import, Export & Data Management",
+        ModuleClassification.COMMON_SUPPORTING,
+    ),
+}
+
+
+def test_all_twenty_identities_match_canonical_catalog(entitlements) -> None:
+    actual = {
+        module.module_code: (module.module_name, module.classification)
+        for module in entitlements.modules.list_all()
+    }
+
+    assert actual == EXPECTED_CATALOG
 
 
 def test_registry_contains_all_twenty_modules(entitlements) -> None:
@@ -85,16 +141,24 @@ def test_no_catalog_module_is_healthcare_specific(entitlements) -> None:
     assert flagged == []
 
 
-def test_conflicting_mod_id_mappings_are_not_encoded(entitlements) -> None:
+def test_no_mod_id_identity_conflict_remains(entitlements) -> None:
+    # Migration 003 resolves all nine identity conflicts against the canonical
+    # Task 4.1 catalog. 'conflict' is reserved for genuinely unresolved rows.
     conflicts = [
         module
         for module in entitlements.modules.list_all()
         if module.mapping_status is MappingStatus.CONFLICT
     ]
 
-    assert {module.module_code for module in conflicts} == EXPECTED_CONFLICTS
-    assert all(module.tryton_module_name is None for module in conflicts)
-    assert all(module.status is ModuleStatus.AVAILABLE for module in conflicts)
+    assert conflicts == []
+
+
+def test_corrected_mod_id_mappings_match_mapping_document(entitlements) -> None:
+    for module_code, (status, tryton_name) in CORRECTED_MOD_ID_MAPPINGS.items():
+        module = entitlements.modules.get_by_code(module_code)
+
+        assert module.mapping_status is status, module_code
+        assert module.tryton_module_name == tryton_name, module_code
 
 
 def test_verified_primary_tryton_mappings(entitlements) -> None:

@@ -252,7 +252,7 @@ Nine identities were replaced; eleven were already correct.
 
 | # | Item | Why deferred |
 |---|------|--------------|
-| F-1 | `platform/erasyntech_control/sql/002_module_registry_and_entitlements.sql` still seeds the nine corrected MOD-IDs (MOD-05, 07, 08, 10, 16, 17, 18, 19, 20) as `mapping_status = 'conflict'` with `tryton_module_name = NULL` | Application code and Migrations 001/002 were out of scope for this documentation task. A forward data migration must align the registry with this document (`product` for MOD-05, `account_asset` for MOD-10, `attendance` for MOD-08 as inferred, no module for MOD-07/16/17/18/19/20). |
+| F-1 | **Resolved in Phase 6** by `platform/erasyntech_control/sql/003_correct_module_mapping_status.sql`: the nine corrected MOD-IDs are no longer seeded as `mapping_status = 'conflict'` | Migration 003 replaces the stale seed values forward (`product` for MOD-05, `account_asset` for MOD-10, `attendance` for MOD-08 as inferred, no module for MOD-07/16/17/18/19/20) and leaves Migrations 001/002 unmodified. |
 | F-2 | `MOD-ID-DEPENDENCY-VIEW.md` edge re-derivation | MOD-ID → module → edge mapping cannot be rebuilt without deciding what happens to the six retired capabilities; **GAP-001 OPEN**. |
 | F-3 | `MODULE-ACTIVATION-RULES-V2.md` duplicate rule IDs (A-09 and A-10 each used twice) | Pre-existing numbering defect, unrelated to identities. |
 | F-4 | `MODULE-ACTIVATION-RULES-V2.md` Rule B-02 treats MOD-18 as RESEARCH_ONLY | The rule predates the correction; the notice flags it for re-derivation. **No restriction is lifted by this document.** |

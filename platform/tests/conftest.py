@@ -67,6 +67,7 @@ def migrated(control_dsn: str) -> list[str]:
     assert applied == [
         "001_control_db_core",
         "002_module_registry_and_entitlements",
+        "003_correct_module_mapping_status",
     ], applied
     return applied
 
