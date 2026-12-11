@@ -34,7 +34,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import psycopg
 from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import dict_row
 import pytest
 
@@ -220,17 +220,25 @@ def phase6_env():
         with psycopg.connect(control_dsn, autocommit=True) as conn:
             apply_migrations(conn)
 
+        parsed_admin = conninfo_to_dict(admin_dsn)
+        pg_host = str(parsed_admin.get("host", "localhost"))
+        pg_port = int(parsed_admin.get("port", 5432))
+        pg_sslmode = str(parsed_admin.get("sslmode", "disable"))
         prov_admin_dsn = make_conninfo(
-            admin_dsn, dbname="postgres", user=prov_admin_role
+            host=pg_host,
+            port=pg_port,
+            dbname="postgres",
+            user=prov_admin_role,
+            sslmode=pg_sslmode,
         )
         prov_config = ProvisioningConfig(
             admin_dsn=prov_admin_dsn,
             admin_password_ref=prov_admin_pw_ref,
             db_prefix=prefix,
             secret_file_dir=secret_dir,
-            tenant_host="localhost",
-            tenant_port=5432,
-            tenant_ssl_mode="disable",
+            tenant_host=pg_host,
+            tenant_port=pg_port,
+            tenant_ssl_mode=pg_sslmode,
         )
 
         operator = PlatformOperatorPrincipal.from_verified(
