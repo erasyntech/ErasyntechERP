@@ -180,7 +180,7 @@ def _create_default_company_in_tryton(db_name: str, name: str, tryton_admin_pw: 
 
 def _tryton_adapter_role(conf_path: Path) -> str:
     """Return the PostgreSQL role configured in Tryton's [database] uri."""
-    parser = configparser.ConfigParser()
+    parser = configparser.ConfigParser(interpolation=None)
     parser.read(conf_path, encoding="utf-8")
     uri = parser.get("database", "uri", fallback="").strip()
     if uri:
