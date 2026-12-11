@@ -20,6 +20,7 @@ Verifies on live PostgreSQL 18.6 + Tryton 8.0.15 + FastAPI BFF:
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import configparser
 from datetime import datetime, timedelta, timezone
 import os
 from pathlib import Path
@@ -28,7 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from urllib.parse import quote_plus
+from urllib.parse import quote_plus, urlsplit
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -177,6 +178,18 @@ def _create_default_company_in_tryton(db_name: str, name: str, tryton_admin_pw: 
         admin_user.save()
 
 
+def _tryton_adapter_role(conf_path: Path) -> str:
+    """Return the PostgreSQL role configured in Tryton's [database] uri."""
+    parser = configparser.ConfigParser()
+    parser.read(conf_path, encoding="utf-8")
+    uri = parser.get("database", "uri", fallback="").strip()
+    if uri:
+        username = urlsplit(uri).username
+        if username:
+            return username
+    return "erasyntech_tryton_dev"
+
+
 @pytest.fixture(scope="module")
 def phase6_env():
     if not TRYTON_CONF.exists() or not ADMIN_PASS_FILE.exists():
@@ -318,12 +331,29 @@ def phase6_env():
 
             # Allow shared BFF TrytonAdapter role (ADR-003 shared WSGI topology)
             # to access both provisioned tenant DBs in-process.
-            for role_name in (res_a.connection.db_user, res_b.connection.db_user):
+            adapter_role = _tryton_adapter_role(TRYTON_CONF)
+            role_row = pg_admin.execute(
+                "select rolsuper from pg_roles where rolname = %s",
+                (adapter_role,),
+            ).fetchone()
+            if role_row is None:
                 pg_admin.execute(
-                    sql.SQL("grant {} to erasyntech_tryton_dev with inherit true").format(
-                        sql.Identifier(role_name)
+                    sql.SQL(
+                        "create role {} with login nosuperuser noinherit password {}"
+                    ).format(
+                        sql.Identifier(adapter_role),
+                        sql.Literal(secrets.token_urlsafe(24)),
                     )
                 )
+                created_roles.append(adapter_role)
+            if role_row is None or not role_row[0]:
+                for role_name in (res_a.connection.db_user, res_b.connection.db_user):
+                    pg_admin.execute(
+                        sql.SQL("grant {} to {} with inherit true").format(
+                            sql.Identifier(role_name),
+                            sql.Identifier(adapter_role),
+                        )
+                    )
 
             _create_default_company_in_tryton(
                 res_a.connection.database_name, "Alpha Company", tryton_admin_pw
