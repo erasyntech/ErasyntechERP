@@ -9,6 +9,30 @@ description = "Erasyntech Tryton 8.0 integration guards (ir.queue context, depen
 requires-python = ">=3.11"
 dependencies = [
     "trytond==8.0.15",
+    "trytond-user-role>=8.0,<8.1",
+    "trytond-country>=8.0,<8.1",
+    "trytond-currency>=8.0,<8.1",
+    "trytond-party>=8.0,<8.1",
+    "trytond-bank>=8.0,<8.1",
+    "trytond-company>=8.0,<8.1",
+    "trytond-product>=8.0,<8.1",
+    "trytond-account>=8.0,<8.1",
+    "trytond-account-product>=8.0,<8.1",
+    "trytond-account-payment>=8.0,<8.1",
+    "trytond-stock>=8.0,<8.1",
+    "trytond-stock-lot>=8.0,<8.1",
+    "trytond-account-invoice>=8.0,<8.1",
+    "trytond-account-invoice-stock>=8.0,<8.1",
+    "trytond-account-stock-continental>=8.0,<8.1",
+    "trytond-sale>=8.0,<8.1",
+    "trytond-purchase>=8.0,<8.1",
+    "trytond-production>=8.0,<8.1",
+    "trytond-production-routing>=8.0,<8.1",
+    "trytond-production-work>=8.0,<8.1",
+    "trytond-company-work-time>=8.0,<8.1",
+    "trytond-timesheet>=8.0,<8.1",
+    "trytond-project>=8.0,<8.1",
+    "trytond-attendance>=8.0,<8.1",
 ]
 
 [project.optional-dependencies]
