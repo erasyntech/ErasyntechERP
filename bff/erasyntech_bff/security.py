@@ -1,0 +1,277 @@
+"""Fail-closed security, session management, CSRF, rate limiting, and audit logging.
+
+Mitigates SEC-GAP-02 by enforcing explicit deny-by-default permissions on every
+BFF route before delegating to Tryton.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict, deque
+from dataclasses import dataclass, field
+from datetime import datetime, timedelta, timezone
+from enum import Enum
+import json
+import logging
+import secrets
+import time
+from typing import Any, Protocol, runtime_checkable
+from uuid import UUID, uuid4
+
+
+logger = logging.getLogger("erasyntech.bff.audit")
+
+_SENSITIVE_KEYS = frozenset(
+    {
+        "password",
+        "token",
+        "secret",
+        "totp_secret",
+        "recovery_code",
+        "recovery_codes",
+        "otp",
+        "code",
+        "secret_ref",
+        "dsn",
+        "authorization",
+        "cookie",
+        "csrf_token",
+    }
+)
+
+
+class Permission(str, Enum):
+    DASHBOARD_READ = "dashboard:read"
+    COMPANY_READ = "company:read"
+    PARTY_READ = "party:read"
+    PARTY_WRITE = "party:write"
+    PRODUCT_READ = "product:read"
+    PRODUCT_WRITE = "product:write"
+    ACCOUNTING_READ = "accounting:read"
+    ACCOUNTING_WRITE = "accounting:write"
+    INVENTORY_READ = "inventory:read"
+    INVENTORY_WRITE = "inventory:write"
+    SALE_READ = "sale:read"
+    SALE_WRITE = "sale:write"
+    PURCHASE_READ = "purchase:read"
+    PURCHASE_WRITE = "purchase:write"
+    PRODUCTION_READ = "production:read"
+    PRODUCTION_WRITE = "production:write"
+    PROJECT_READ = "project:read"
+    TIMESHEET_READ = "timesheet:read"
+    ATTENDANCE_READ = "attendance:read"
+    ADMIN_USERS_READ = "admin:users:read"
+
+
+ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
+    "tenant_admin": frozenset(Permission),
+    "platform_operator": frozenset(Permission),
+    "erp_operator": frozenset(
+        {
+            Permission.DASHBOARD_READ,
+            Permission.COMPANY_READ,
+            Permission.PARTY_READ,
+            Permission.PARTY_WRITE,
+            Permission.PRODUCT_READ,
+            Permission.ACCOUNTING_READ,
+            Permission.INVENTORY_READ,
+            Permission.SALE_READ,
+            Permission.SALE_WRITE,
+            Permission.PURCHASE_READ,
+            Permission.PRODUCTION_READ,
+            Permission.PROJECT_READ,
+            Permission.TIMESHEET_READ,
+            Permission.ATTENDANCE_READ,
+        }
+    ),
+    "read_only_viewer": frozenset(
+        {
+            Permission.DASHBOARD_READ,
+            Permission.COMPANY_READ,
+            Permission.PRODUCT_READ,
+            Permission.INVENTORY_READ,
+        }
+    ),
+}
+
+
+@dataclass(slots=True)
+class SessionRecord:
+    session_id: str
+    subject: str
+    display_name: str
+    role_name: str
+    permissions: frozenset[Permission]
+    tenant_id: UUID
+    tenant_ids: frozenset[UUID]
+    company_id: int
+    allowed_company_ids: frozenset[int]
+    tryton_user_id: int
+    csrf_token: str
+    expires_at: datetime
+    revoked: bool = False
+    mfa_required: bool = False
+    mfa_verified: bool = True
+
+
+@runtime_checkable
+class SessionStoreProtocol(Protocol):
+    """Shared-state session store contract (TB-06 multi-worker readiness)."""
+
+    def create(
+        self,
+        *,
+        subject: str,
+        display_name: str,
+        role_name: str,
+        permissions: frozenset[Permission],
+        tenant_id: UUID,
+        tenant_ids: frozenset[UUID],
+        company_id: int,
+        allowed_company_ids: frozenset[int],
+        tryton_user_id: int,
+        mfa_required: bool = False,
+        mfa_verified: bool = True,
+    ) -> SessionRecord: ...
+
+    def get(self, session_id: str | None) -> SessionRecord | None: ...
+
+    def save(self, rec: SessionRecord) -> None: ...
+
+    def save(self, rec: SessionRecord) -> None:
+        self._sessions[rec.session_id] = rec
+
+    def revoke(self, session_id: str | None) -> None: ...
+
+    def revoke_subject(self, subject: str) -> int: ...
+
+
+@runtime_checkable
+class RateLimiterProtocol(Protocol):
+    """Shared-state sliding-window rate limiter contract (TB-06)."""
+
+    def allow(self, key: str) -> bool: ...
+
+
+class ServerSessionStore:
+    """In-memory server-side session store with expiry and revocation."""
+
+    def __init__(self, ttl_seconds: int = 3600) -> None:
+        self._ttl = timedelta(seconds=ttl_seconds)
+        self._sessions: dict[str, SessionRecord] = {}
+
+    def create(
+        self,
+        *,
+        subject: str,
+        display_name: str,
+        role_name: str,
+        permissions: frozenset[Permission],
+        tenant_id: UUID,
+        tenant_ids: frozenset[UUID],
+        company_id: int,
+        allowed_company_ids: frozenset[int],
+        tryton_user_id: int,
+        mfa_required: bool = False,
+        mfa_verified: bool = True,
+    ) -> SessionRecord:
+        if company_id not in allowed_company_ids:
+            raise ValueError("Initial company_id must belong to allowed_company_ids")
+        if tenant_id not in tenant_ids:
+            raise ValueError("Initial tenant_id must belong to tenant_ids")
+        sid = secrets.token_urlsafe(32)
+        csrf = secrets.token_urlsafe(24)
+        rec = SessionRecord(
+            session_id=sid,
+            subject=subject,
+            display_name=display_name,
+            role_name=role_name,
+            permissions=permissions,
+            tenant_id=tenant_id,
+            tenant_ids=tenant_ids,
+            company_id=company_id,
+            allowed_company_ids=allowed_company_ids,
+            tryton_user_id=tryton_user_id,
+            csrf_token=csrf,
+            expires_at=datetime.now(timezone.utc) + self._ttl,
+            mfa_required=mfa_required,
+            mfa_verified=mfa_verified,
+        )
+        self._sessions[sid] = rec
+        return rec
+
+    def get(self, session_id: str | None) -> SessionRecord | None:
+        if not session_id:
+            return None
+        rec = self._sessions.get(session_id)
+        if rec is None or rec.revoked:
+            return None
+        if rec.expires_at <= datetime.now(timezone.utc):
+            rec.revoked = True
+            return None
+        return rec
+
+    def save(self, rec: SessionRecord) -> None:
+        self._sessions[rec.session_id] = rec
+
+    def revoke(self, session_id: str | None) -> None:
+        if session_id and session_id in self._sessions:
+            self._sessions[session_id].revoked = True
+
+    def revoke_subject(self, subject: str) -> int:
+        target = subject.strip().lower()
+        count = 0
+        for rec in self._sessions.values():
+            if rec.subject.lower() == target and not rec.revoked:
+                rec.revoked = True
+                count += 1
+        return count
+
+
+class SlidingWindowRateLimiter:
+    """Simple per-key sliding-window rate limiter for auth endpoints."""
+
+    def __init__(self, max_requests: int = 10, window_seconds: int = 60) -> None:
+        self._max = max_requests
+        self._window = window_seconds
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        bucket = self._hits[key]
+        while bucket and now - bucket[0] > self._window:
+            bucket.popleft()
+        if len(bucket) >= self._max:
+            return False
+        bucket.append(now)
+        return True
+
+
+def redact_dict(data: dict[str, Any]) -> dict[str, Any]:
+    return {
+        k: ("[REDACTED]" if k.lower() in _SENSITIVE_KEYS else v)
+        for k, v in data.items()
+    }
+
+
+def emit_audit_event(
+    *,
+    event_type: str,
+    outcome: str,
+    correlation_id: str,
+    subject: str | None = None,
+    tenant_id: str | None = None,
+    permission: str | None = None,
+    detail: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    payload = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "correlation_id": correlation_id,
+        "event_type": event_type,
+        "outcome": outcome,
+        "subject": subject,
+        "tenant_id": tenant_id,
+        "permission": permission,
+        "detail": redact_dict(detail or {}),
+    }
+    logger.info(json.dumps(payload, default=str))
+    return payload

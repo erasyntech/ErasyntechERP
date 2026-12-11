@@ -1,0 +1,40 @@
+.venv/
+.venv-tryton/
+venv/
+tryton-dev/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+build/
+dist/
+
+# Secrets and local configuration — never commit these
+.env
+.env.*
+*.local
+secrets/
+*.pem
+*.key
+
+# Editor / OS
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+
+# Frontend (Next.js)
+node_modules/
+.next/
+frontend/out/
+frontend/coverage/
+next-env.d.ts
+*.tsbuildinfo
+
+# Env templates (AUTH-8 E3): examples are committable, real env files are not
+!.env.example

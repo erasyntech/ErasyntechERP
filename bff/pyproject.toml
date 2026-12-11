@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "erasyntech-bff"
+version = "0.1.0"
+description = "Erasyntech ERP Backend-for-Frontend (FastAPI BFF)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.165.1,<1.0",
+    "pydantic>=2.9.0,<3",
+    "psycopg[binary,pool]>=3.1",
+    "erasyntech-control>=0.1.0",
+    "erasyntech-tryton-integration>=0.1.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "boto3>=1.34",
+    "httpx>=0.23.0,<1.0",
+    "proteus==8.0.0",
+]
+server = ["uvicorn>=0.55.0"]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["erasyntech_bff*"]
+namespaces = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# "." resolves the installed-layout package when running from this dir;
+# ".." preserves the bff.tests cross-test import; "../platform" is the
+# transition path for erasyntech_control (canonical source: editable install).
+pythonpath = [".", "..", "../platform"]
+addopts = "-q"

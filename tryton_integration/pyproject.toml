@@ -1,0 +1,59 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "erasyntech-tryton-integration"
+version = "0.1.0"
+description = "Erasyntech Tryton 8.0 integration guards (ir.queue context, dependency gate)"
+requires-python = ">=3.11"
+dependencies = [
+    "trytond==8.0.15",
+    "trytond-user-role>=8.0,<8.1",
+    "trytond-country>=8.0,<8.1",
+    "trytond-currency>=8.0,<8.1",
+    "trytond-party>=8.0,<8.1",
+    "trytond-bank>=8.0,<8.1",
+    "trytond-company>=8.0,<8.1",
+    "trytond-product>=8.0,<8.1",
+    "trytond-account>=8.0,<8.1",
+    "trytond-account-product>=8.0,<8.1",
+    "trytond-account-payment>=8.0,<8.1",
+    "trytond-stock>=8.0,<8.1",
+    "trytond-stock-lot>=8.0,<8.1",
+    "trytond-account-invoice>=8.0,<8.1",
+    "trytond-account-invoice-stock>=8.0,<8.1",
+    "trytond-account-stock-continental>=8.0,<8.1",
+    "trytond-sale>=8.0,<8.1",
+    "trytond-purchase>=8.0,<8.1",
+    "trytond-production>=8.0,<8.1",
+    "trytond-production-routing>=8.0,<8.1",
+    "trytond-production-work>=8.0,<8.1",
+    "trytond-company-work-time>=8.0,<8.1",
+    "trytond-timesheet>=8.0,<8.1",
+    "trytond-project>=8.0,<8.1",
+    "trytond-attendance>=8.0,<8.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8",
+    "proteus==8.0.0",
+    "psycopg[binary,pool]>=3.1",
+]
+
+# AUTH-5 fallback Option 1 (approved 2026-12-10): explicit package list.
+# The find-based discovery approved in spec S5.2 resolved to packages=[]
+# in the AUTH-5 proof because the package directory IS the project root
+# (find scans subdirectories). Explicit listing bypasses the finder;
+# the package-dir mapping below is preserved unchanged.
+[tool.setuptools]
+packages = ["tryton_integration"]
+
+[tool.setuptools.package-dir]
+tryton_integration = "."
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".."]
+addopts = "-q"
