@@ -68,6 +68,7 @@ def migrated(control_dsn: str) -> list[str]:
         "001_control_db_core",
         "002_module_registry_and_entitlements",
         "003_correct_module_mapping_status",
+        "004_tenant_provisioning_attempts",
     ], applied
     return applied
 
@@ -80,7 +81,9 @@ def conn(control_dsn: str, migrated: list[str]) -> Iterator[psycopg.Connection]:
 
 @pytest.fixture(autouse=True)
 def clean_database(conn: psycopg.Connection) -> Iterator[None]:
-    conn.execute("truncate table database_connection, tenant, customer cascade")
+    conn.execute(
+        "truncate table tenant_provisioning_attempt, database_connection, tenant, customer cascade"
+    )
     conn.commit()
     yield
     conn.rollback()

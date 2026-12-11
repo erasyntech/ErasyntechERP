@@ -12,10 +12,13 @@ lifecycle, module registry and per-tenant module entitlements.
 | Migration 001 (customer, tenant, database_connection) | `erasyntech_control/sql/001_control_db_core.sql` |
 | Migration 002 (module_registry, module_entitlement, module_activation_sync) | `erasyntech_control/sql/002_module_registry_and_entitlements.sql` |
 | Migration 003 (corrected MOD-ID mappings, follow-up F-1) | `erasyntech_control/sql/003_correct_module_mapping_status.sql` |
+| Migration 004 (tenant provisioning attempt ledger) | `erasyntech_control/sql/004_tenant_provisioning_attempts.sql` |
 | Migration ledger + checksums | `erasyntech_control/migrations.py` |
-| Control repositories (parameterised SQL) | `erasyntech_control/repositories.py` |
+| Control repositories (parameterised SQL, `last_verified_at` gate) | `erasyntech_control/repositories.py` |
 | Tenant lifecycle state machine | `erasyntech_control/lifecycle.py` |
-| Server-side tenant authorization | `erasyntech_control/resolution.py` |
+| Server-side tenant & platform-operator authorization | `erasyntech_control/resolution.py` |
+| Bootstrap `file://` secret store (`SecretStore`, `FileSecretStore`) | `erasyntech_control/secrets.py` |
+| Tenant database provisioning (`TenantProvisioningService`, `PostgresAdminAdapter`) | `erasyntech_control/provisioning.py` |
 | Module registry reader | `erasyntech_control/modules.py` |
 | Entitlements, activation mirror, fail-closed access evaluation | `erasyntech_control/entitlements.py` |
 | Domain validation | `erasyntech_control/validation.py` |
@@ -30,8 +33,10 @@ These depend on decisions that are still open and must not be assumed:
   isolation is enforced by `TenantResolver` / `EntitlementService` for now.
 - **No subscription plans, pricing or tiers** — BRD §13 / SRS §9.3 not approved.
   There is no plan-to-entitlement derivation; every grant is explicit.
-- **No Tryton dependency graph or activation ordering** — GAP-001 is OPEN.
-  Every seeded module keeps the neutral `activation_priority = 100`.
+- **No Tryton schema, dependency graph, or activation ordering** — `OQ-007` and `GAP-001` are OPEN. Provisioned tenant databases are empty (`D-08`) and every seeded module keeps `activation_priority = 100`.
+- **No HTTP endpoint or CLI wrapper for provisioning** — `D-05` restricts the initial interface to the library-based `TenantProvisioningService`.
+- **No automatic secret deletion or attempt purge** — `D-09` Choice A1 retains `file://` secret files inert on cleanup; `D-10` retains failed attempt rows pending `OQ-015`.
+- **No production secrets backend (`OQ-014`)** — `file://` (`FileSecretStore`) is bootstrap/development only; no encryption-at-rest, backup encryption, or secret-read auditing claims are made (`D-04`).
 - **No plaintext credentials** — only `encrypted_password_ref` (external secret
   store reference) is stored; ADR-002 §5 / DR-013.
 
@@ -107,6 +112,13 @@ Configuration is environment-only (never committed):
 |---|---|
 | `ERASYNTECH_CONTROL_DSN` | Control database connection string used by the application |
 | `ERASYNTECH_TEST_PG_DSN` | Admin DSN used to create/drop disposable test databases (default: `host=localhost dbname=postgres user=postgres`) |
+| `ERASYNTECH_TENANT_ADMIN_DSN` | Password-free admin DDL DSN for provisioning (`D-02`) |
+| `ERASYNTECH_TENANT_ADMIN_PASSWORD_REF` | Secret-store reference for the provisioning admin role (`CFG-02`) |
+| `ERASYNTECH_TENANT_DB_PREFIX` | Tenant database/role naming prefix (`erp_prod_` in production; `CFG-01`) |
+| `ERASYNTECH_SECRET_FILE_DIR` | External absolute directory for `file://` secrets outside the repo (`CFG-03`) |
+| `ERASYNTECH_TENANT_DB_HOST` | Tenant database connection host (`CFG-04`) |
+| `ERASYNTECH_TENANT_DB_PORT` | Tenant database connection port (`CFG-04`) |
+| `ERASYNTECH_TENANT_DB_SSL_MODE` | Tenant database SSL mode (`require`/`verify-full`/`verify-ca`/`disable`; `CFG-04`) |
 
 ## Run migrations
 

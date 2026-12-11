@@ -1,0 +1,11 @@
+# Erasyntech ERP — trytond.conf TEMPLATE (no secret values).
+# Rendered in CI by substituting every <PLACEHOLDER> from runner-local
+# environment/secret mechanisms, written to the git-ignored path
+# tryton-dev/trytond.conf (never commit a rendered copy).
+# Structure follows the test-generated conf pattern in
+# bff/tests/test_phase6_multitenant_platform.py (_init_tryton_db).
+[database]
+uri = postgresql://<DB_USER>:<DB_PASSWORD>@<DB_HOST>:<DB_PORT>/
+path = <TRYTON_DATA_PATH>
+[session]
+super_pwd =

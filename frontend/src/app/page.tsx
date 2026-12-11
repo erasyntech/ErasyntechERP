@@ -1,0 +1,353 @@
+import React from "react";
+import Link from "next/link";
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  Database,
+  Globe2,
+  Layers,
+  Lock,
+  ShieldCheck,
+  Wrench,
+} from "lucide-react";
+import { PublicShell } from "@/components/layout/PublicShell";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import {
+  MARKETPLACE_MODULES,
+  PRICING_TIERS,
+  TARGET_INDUSTRIES,
+} from "@/lib/demo-data";
+
+export default function LandingPage() {
+  const featuredModules = MARKETPLACE_MODULES.slice(0, 6);
+
+  return (
+    <PublicShell>
+      {/* Hero Section */}
+      <section className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-20">
+          <div className="space-y-6 lg:col-span-7">
+            <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Modular Enterprise Cloud ERP</span>
+            </div>
+
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl dark:text-white">
+              Enterprise operations,{" "}
+              <span className="text-teal-600 dark:text-teal-400">
+                modular by design.
+              </span>
+            </h1>
+
+            <p className="max-w-2xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
+              Erasyntech ERP delivers an isolated, database-per-customer SaaS
+              platform for companies, institutions, and multi-branch
+              enterprises. Start with an industry-tailored core and activate
+              only the modules your teams need.
+            </p>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/onboarding">
+                <Button size="lg">
+                  Start Hybrid Onboarding
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              </Link>
+              <Link href="/erp">
+                <Button variant="outline" size="lg">
+                  Open ERP Workspace
+                </Button>
+              </Link>
+              <Link href="/marketplace">
+                <Button variant="ghost" size="lg">
+                  Explore 11 Modules
+                </Button>
+              </Link>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 border-t border-slate-100 pt-6 sm:grid-cols-3 dark:border-slate-800">
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Data Isolation
+                </p>
+                <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  Dedicated per Customer
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Modular Suite
+                </p>
+                <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  10 Business Modules
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Localization
+                </p>
+                <p className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  en-US & bn-BD · BDT/USD
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Clean architectural summary card */}
+          <div className="lg:col-span-5">
+            <Card className="border-slate-200 bg-slate-900 text-slate-100 dark:border-slate-800">
+              <CardHeader className="border-b border-slate-800 pb-4">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base text-white">
+                    Why Erasyntech ERP
+                  </CardTitle>
+                  <Badge tone="info">Enterprise Ready</Badge>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4 pt-5 text-xs">
+                <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                  <Database
+                    className="mt-0.5 h-4 w-4 shrink-0 text-teal-400"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="font-semibold text-white">
+                      1. Dedicated Customer Workspaces
+                    </p>
+                    <p className="mt-0.5 text-slate-400">
+                      Every organization operates in an isolated environment
+                      so company records remain private and secure.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                  <Layers
+                    className="mt-0.5 h-4 w-4 shrink-0 text-teal-400"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="font-semibold text-white">
+                      2. Start Lean, Scale Modularly
+                    </p>
+                    <p className="mt-0.5 text-slate-400">
+                      Activate Accounting, Sales, Purchase, Inventory,
+                      Manufacturing, HR, POS, Projects, and Timesheets.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                  <Lock
+                    className="mt-0.5 h-4 w-4 shrink-0 text-teal-400"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="font-semibold text-white">
+                      3. Role-Based Access Control
+                    </p>
+                    <p className="mt-0.5 text-slate-400">
+                      Granular permissions ensure teams see only the modules
+                      and records they are authorized to manage.
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </section>
+
+      {/* Industry Coverage */}
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+              Hybrid Onboarding Model
+            </p>
+            <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Built for 6 core industries
+            </h2>
+            <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-400">
+              Select your industry during onboarding to receive a recommended
+              ERP bundle, then add or customize modules as you scale.
+            </p>
+          </div>
+          <Link href="/onboarding">
+            <Button variant="outline" size="sm">
+              Try Onboarding Wizard
+            </Button>
+          </Link>
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {TARGET_INDUSTRIES.map((ind) => (
+            <Card key={ind.id} className="flex flex-col justify-between">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Building2
+                    className="h-4 w-4 text-teal-600 dark:text-teal-400"
+                    aria-hidden="true"
+                  />
+                  <Badge tone="neutral">{ind.recommendedTier}</Badge>
+                </div>
+                <CardTitle className="pt-2 text-sm">{ind.name}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs text-slate-600 dark:text-slate-400">
+                <p>{ind.summary}</p>
+                <div className="flex flex-wrap gap-1">
+                  {ind.recommendedModules.slice(0, 3).map((m) => (
+                    <span
+                      key={m}
+                      className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-300"
+                    >
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {/* ERP Service Marketplace Preview */}
+      <section className="border-y border-slate-200 bg-white py-14 dark:border-slate-800 dark:bg-slate-900/40">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+                ERP Service Marketplace
+              </p>
+              <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+                Modular capabilities, unified ledger
+              </h2>
+              <p className="mt-1 max-w-2xl text-sm text-slate-600 dark:text-slate-400">
+                Explore 10 core and industry modules with interactive previews
+                and transparent capabilities.
+              </p>
+            </div>
+            <Link href="/marketplace">
+              <Button size="sm">
+                View All 10 Modules
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </Link>
+          </div>
+
+          <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {featuredModules.map((mod) => (
+              <Link key={mod.slug} href={`/marketplace/${mod.slug}`}>
+                <Card className="h-full transition-colors hover:border-teal-500/70">
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Badge tone="info">{mod.category}</Badge>
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                        Demo: ${mod.illustrativeMonthlyUsd}/mo
+                      </span>
+                    </div>
+                    <CardTitle className="pt-2 text-base">{mod.name}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="space-y-3 text-xs text-slate-600 dark:text-slate-400">
+                    <p>{mod.shortDescription}</p>
+                    <p className="font-medium text-teal-700 dark:text-teal-400">
+                      Inspect module & preview →
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Illustrative Pricing & Custom Services */}
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="space-y-4 lg:col-span-5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+              Commercial & Custom Delivery
+            </p>
+            <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
+              Transparent tiers & custom ERP engineering
+            </h2>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              Choose from Starter, Business, Professional, or Enterprise plans,
+              or submit custom workflow and localization requests through the
+              Custom Service Portal.
+            </p>
+            <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
+              <li className="flex items-center gap-2">
+                <CheckCircle2
+                  className="h-4 w-4 text-teal-600 dark:text-teal-400"
+                  aria-hidden="true"
+                />
+                Bangladesh & international tax/compliance readiness
+              </li>
+              <li className="flex items-center gap-2">
+                <Globe2
+                  className="h-4 w-4 text-teal-600 dark:text-teal-400"
+                  aria-hidden="true"
+                />
+                Bilingual English (en-US) and Bangla (bn-BD) interface
+              </li>
+              <li className="flex items-center gap-2">
+                <Wrench
+                  className="h-4 w-4 text-teal-600 dark:text-teal-400"
+                  aria-hidden="true"
+                />
+                Dedicated Custom Services for tailored business workflows
+              </li>
+            </ul>
+            <div className="flex flex-wrap gap-3 pt-2">
+              <Link href="/pricing">
+                <Button variant="outline" size="sm">
+                  Compare Plans (Demo)
+                </Button>
+              </Link>
+              <Link href="/services">
+                <Button variant="ghost" size="sm">
+                  Custom Service Portal
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:col-span-7">
+            {PRICING_TIERS.map((tier) => (
+              <Card
+                key={tier.id}
+                className={
+                  tier.highlighted
+                    ? "border-teal-600 ring-1 ring-teal-600/20 dark:border-teal-500"
+                    : undefined
+                }
+              >
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base">{tier.name}</CardTitle>
+                    {tier.highlighted && <Badge tone="success">Popular</Badge>}
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-2 text-xs">
+                  <p className="text-xl font-bold text-slate-900 dark:text-white">
+                    {tier.illustrativeMonthlyUsd !== null
+                      ? `$${tier.illustrativeMonthlyUsd}/mo`
+                      : "Custom"}
+                    <span className="ml-1.5 text-[11px] font-normal text-slate-500">
+                      (Illustrative)
+                    </span>
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-400">
+                    {tier.userLimitLabel} · {tier.companyLimitLabel}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      </section>
+    </PublicShell>
+  );
+}

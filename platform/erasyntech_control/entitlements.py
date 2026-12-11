@@ -421,7 +421,11 @@ class EntitlementService:
         )
 
     def evaluate(
-        self, tenant_id: UUID | str, module_code: object
+        self,
+        tenant_id: UUID | str,
+        module_code: object,
+        *,
+        at: datetime | None = None,
     ) -> ModuleAccessDecision:
         identifier = coerce_uuid(tenant_id, "tenant_id")
         module = self._modules.find_by_code(module_code)
@@ -460,7 +464,11 @@ class EntitlementService:
                 AccessDenialReason.NOT_ENTITLED, module=module
             )
 
-        now = datetime.now(timezone.utc)
+        if at is not None:
+            now = at if at.tzinfo is not None else at.replace(tzinfo=timezone.utc)
+        else:
+            row = self._conn.execute("select clock_timestamp() as db_now").fetchone()
+            now = row["db_now"] if row is not None else datetime.now(timezone.utc)
         if entitlement.valid_from > now:
             return ModuleAccessDecision.deny(
                 AccessDenialReason.ENTITLEMENT_NOT_YET_VALID,

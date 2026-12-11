@@ -10,6 +10,7 @@ Public surface for the first Phase 6 vertical slice:
 See ADR-002 (Accepted) and ``sql/001_control_db_core.sql`` for scope notes.
 """
 
+from .admin import PlatformAdminService, TenantDetail, TenantOverview
 from .config import ControlDatabaseConfig
 from .entitlements import (
     AccessDenialReason,
@@ -26,12 +27,25 @@ from .errors import (
     ModuleBlockedError,
     ModuleNotAvailableError,
     NotFoundError,
+    PlatformAccessDenied,
+    ProvisioningCleanupError,
+    ProvisioningConflictError,
+    ProvisioningError,
+    SecretStoreError,
     TenantAccessDenied,
     TenantNotActive,
     TenantUnavailable,
     ValidationError,
 )
 from .lifecycle import ALLOWED_TRANSITIONS, TenantStatus, ensure_transition
+from .localization import (
+    COUNTRY_LOCALIZATION_PACKS,
+    CountryLocalizationPack,
+    CountryTaxRuleService,
+    TaxCategory,
+    TaxRule,
+    TaxRuleChangeEvent,
+)
 from .migrations import apply_migrations
 from .models import (
     ActivationState,
@@ -50,29 +64,76 @@ from .models import (
     Tenant,
 )
 from .modules import ModuleRegistryRepository
+from .provisioning import (
+    CleanupResult,
+    CleanupStatus,
+    DatabaseAdminAdapter,
+    PostgresAdminAdapter,
+    ProvisioningAttempt,
+    ProvisioningAttemptRepository,
+    ProvisioningAttemptStatus,
+    ProvisioningConfig,
+    ProvisioningResult,
+    TenantProvisioningService,
+    derive_and_validate_target_names,
+)
 from .repositories import (
     ConnectionRegistryRepository,
     CustomerRepository,
     TenantRepository,
 )
-from .resolution import AuthenticatedPrincipal, TenantResolver, TenantRuntime
+from .resolution import (
+    AuthenticatedPrincipal,
+    PlatformOperatorPrincipal,
+    PlatformPermission,
+    TenantResolver,
+    TenantRuntime,
+)
+from .retention import (
+    AUDIT_RETENTION_DAYS,
+    OPERATIONAL_RETENTION_DAYS,
+    RETENTION_MATRIX,
+    PurgeAuditSummary,
+    PurgeDecisionReason,
+    PurgeEligibilityDecision,
+    RecordClass,
+    RetentionCandidate,
+    RetentionGovernanceService,
+    RetentionPolicyError,
+    RetentionRule,
+)
+from .secrets import (
+    AwsSecretsManagerStore,
+    FileSecretStore,
+    SecretStore,
+    parse_secretsmanager_reference,
+)
 
 __all__ = [
     "ALLOWED_TRANSITIONS",
+    "AUDIT_RETENTION_DAYS",
     "AccessDenialReason",
     "ActivationState",
     "AuthenticatedPrincipal",
+    "AwsSecretsManagerStore",
+    "COUNTRY_LOCALIZATION_PACKS",
+    "CleanupResult",
+    "CleanupStatus",
     "ConnectionRegistryRepository",
     "ConnectionStatus",
     "ControlDatabaseConfig",
     "ControlDatabaseError",
+    "CountryLocalizationPack",
+    "CountryTaxRuleService",
     "Customer",
     "CustomerRepository",
     "CustomerStatus",
+    "DatabaseAdminAdapter",
     "DatabaseConnection",
     "DuplicateEntityError",
     "EntitlementService",
     "EntitlementSource",
+    "FileSecretStore",
     "HealthcareResearchOnlyError",
     "InvalidTransitionError",
     "MappingStatus",
@@ -88,10 +149,41 @@ __all__ = [
     "ModuleRegistryRepository",
     "ModuleStatus",
     "NotFoundError",
+    "OPERATIONAL_RETENTION_DAYS",
+    "PlatformAccessDenied",
+    "PlatformAdminService",
+    "PlatformOperatorPrincipal",
+    "PlatformPermission",
+    "PostgresAdminAdapter",
+    "ProvisioningAttempt",
+    "ProvisioningAttemptRepository",
+    "ProvisioningAttemptStatus",
+    "ProvisioningCleanupError",
+    "ProvisioningConfig",
+    "ProvisioningConflictError",
+    "ProvisioningError",
+    "ProvisioningResult",
+    "PurgeAuditSummary",
+    "PurgeDecisionReason",
+    "PurgeEligibilityDecision",
+    "RETENTION_MATRIX",
+    "RecordClass",
+    "RetentionCandidate",
+    "RetentionGovernanceService",
+    "RetentionPolicyError",
+    "RetentionRule",
+    "SecretStore",
+    "SecretStoreError",
     "SyncStatus",
+    "TaxCategory",
+    "TaxRule",
+    "TaxRuleChangeEvent",
     "Tenant",
     "TenantAccessDenied",
+    "TenantDetail",
     "TenantNotActive",
+    "TenantOverview",
+    "TenantProvisioningService",
     "TenantRepository",
     "TenantResolver",
     "TenantRuntime",
@@ -99,5 +191,7 @@ __all__ = [
     "TenantUnavailable",
     "ValidationError",
     "apply_migrations",
+    "derive_and_validate_target_names",
     "ensure_transition",
+    "parse_secretsmanager_reference",
 ]

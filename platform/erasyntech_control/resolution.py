@@ -9,6 +9,7 @@ customer is active, and its database connection is active.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import Enum
 from typing import Iterable
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from .errors import (
     TenantAccessDenied,
     TenantNotActive,
     TenantUnavailable,
+    ValidationError,
 )
 from .models import (
     ConnectionStatus,
@@ -47,6 +49,46 @@ class AuthenticatedPrincipal:
                 coerce_uuid(tenant_id, "tenant_id") for tenant_id in tenant_ids
             ),
         )
+
+
+class PlatformPermission(str, Enum):
+    """Explicit capabilities for platform-level control-plane operations."""
+
+    PROVISION_TENANT = "provision_tenant"
+    CLEANUP_PROVISIONING = "cleanup_provisioning"
+    VIEW_CONTROL_PLANE = "view_control_plane"
+    MANAGE_TENANT_LIFECYCLE = "manage_tenant_lifecycle"
+    MANAGE_ENTITLEMENTS = "manage_entitlements"
+    MANAGE_RETENTION = "manage_retention"
+
+
+@dataclass(frozen=True, slots=True)
+class PlatformOperatorPrincipal:
+    """Server-authenticated platform operator, strictly separate from tenant users."""
+
+    subject: str
+    permissions: frozenset[PlatformPermission]
+
+    @classmethod
+    def from_verified(
+        cls,
+        subject: object,
+        permissions: Iterable[PlatformPermission | str],
+    ) -> "PlatformOperatorPrincipal":
+        if not isinstance(subject, str) or not subject.strip():
+            raise ValidationError("platform operator subject must be a non-empty string")
+        clean_subject = subject.strip()
+        if len(clean_subject) > 255:
+            raise ValidationError("platform operator subject must be at most 255 characters")
+        coerced: set[PlatformPermission] = set()
+        for perm in permissions:
+            try:
+                coerced.add(PlatformPermission(perm))
+            except ValueError as exc:
+                raise ValidationError(f"unknown platform permission: {perm!r}") from exc
+        if not coerced:
+            raise ValidationError("platform operator must have at least one permission")
+        return cls(subject=clean_subject, permissions=frozenset(coerced))
 
 
 @dataclass(frozen=True, slots=True)

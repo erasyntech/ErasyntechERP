@@ -31,6 +31,7 @@ ALL_MIGRATIONS = [
     "001_control_db_core",
     "002_module_registry_and_entitlements",
     "003_correct_module_mapping_status",
+    "004_tenant_provisioning_attempts",
 ]
 PRE_003_MIGRATIONS = ALL_MIGRATIONS[:2]
 
@@ -187,7 +188,10 @@ def test_upgrade_corrects_nine_rows_and_preserves_grants(pre_003_dsn: str) -> No
         ).fetchone()
 
     with psycopg.connect(pre_003_dsn, autocommit=True) as connection:
-        assert apply_migrations(connection) == ["003_correct_module_mapping_status"]
+        assert apply_migrations(connection) == [
+            "003_correct_module_mapping_status",
+            "004_tenant_provisioning_attempts",
+        ]
 
     with psycopg.connect(pre_003_dsn, row_factory=dict_row) as connection:
         after = _mappings(connection)
@@ -249,7 +253,10 @@ def test_registry_read_model_exposes_corrected_values(pre_003_dsn: str) -> None:
 
 def test_rerunning_migrations_changes_nothing(pre_003_dsn: str) -> None:
     with psycopg.connect(pre_003_dsn, autocommit=True) as connection:
-        assert apply_migrations(connection) == ["003_correct_module_mapping_status"]
+        assert apply_migrations(connection) == [
+            "003_correct_module_mapping_status",
+            "004_tenant_provisioning_attempts",
+        ]
 
     with psycopg.connect(pre_003_dsn, row_factory=dict_row) as connection:
         snapshot = connection.execute(

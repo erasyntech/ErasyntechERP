@@ -61,6 +61,7 @@ def test_activation_records_activated_at(
 ) -> None:
     tenant = create_tenant()
     register_connection(tenant)
+    repos.connections.mark_verified(tenant.tenant_id)
 
     active = repos.tenants.activate(tenant.tenant_id)
 
@@ -68,11 +69,23 @@ def test_activation_records_activated_at(
     assert active.activated_at is not None
 
 
+def test_activation_is_refused_when_connection_is_unverified(
+    repos, create_customer, create_tenant, register_connection
+) -> None:
+    tenant = create_tenant()
+    register_connection(tenant)
+
+    with pytest.raises(TenantUnavailable, match="not been verified"):
+        repos.tenants.activate(tenant.tenant_id)
+    assert repos.tenants.get(tenant.tenant_id).status is S.PROVISIONING
+
+
 def test_suspend_and_reactivate_keeps_first_activation_time(
     repos, create_tenant, register_connection
 ) -> None:
     tenant = create_tenant()
     register_connection(tenant)
+    repos.connections.mark_verified(tenant.tenant_id)
     active = repos.tenants.activate(tenant.tenant_id)
 
     suspended = repos.tenants.suspend(tenant.tenant_id)
@@ -97,6 +110,7 @@ def test_activation_is_refused_when_connection_is_not_active(
 def test_decommission_flow(repos, create_tenant, register_connection) -> None:
     tenant = create_tenant()
     register_connection(tenant)
+    repos.connections.mark_verified(tenant.tenant_id)
     repos.tenants.activate(tenant.tenant_id)
 
     repos.tenants.transition(tenant.tenant_id, S.DEPROVISIONING)

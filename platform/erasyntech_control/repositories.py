@@ -11,6 +11,7 @@ authorises the request against the authenticated principal.
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -125,6 +126,7 @@ class ConnectionRegistryRepository:
         pool_size: object = 10,
         pool_timeout: object = 30,
         is_primary: bool = True,
+        verified_at: datetime | None = None,
     ) -> DatabaseConnection:
         params = {
             "connection_id": uuid4(),
@@ -140,6 +142,7 @@ class ConnectionRegistryRepository:
             "pool_size": validation.validate_pool_size(pool_size),
             "pool_timeout": validation.validate_pool_timeout(pool_timeout),
             "is_primary": bool(is_primary),
+            "last_verified_at": verified_at,
         }
         try:
             with self._conn.transaction():
@@ -148,12 +151,13 @@ class ConnectionRegistryRepository:
                     insert into database_connection (
                         connection_id, tenant_id, host, port, database_name,
                         db_user, encrypted_password_ref, ssl_mode, pool_size,
-                        pool_timeout, is_primary
+                        pool_timeout, is_primary, last_verified_at
                     ) values (
                         %(connection_id)s, %(tenant_id)s, %(host)s, %(port)s,
                         %(database_name)s, %(db_user)s,
                         %(encrypted_password_ref)s, %(ssl_mode)s,
-                        %(pool_size)s, %(pool_timeout)s, %(is_primary)s
+                        %(pool_size)s, %(pool_timeout)s, %(is_primary)s,
+                        %(last_verified_at)s
                     )
                     returning *
                     """,
@@ -329,6 +333,10 @@ class TenantRepository:
             if connection.status is not ConnectionStatus.ACTIVE:
                 raise TenantUnavailable(
                     f"tenant database connection is '{connection.status.value}'"
+                )
+            if connection.last_verified_at is None:
+                raise TenantUnavailable(
+                    f"tenant {identifier} database connection has not been verified"
                 )
 
         row = self._conn.execute(

@@ -21,6 +21,7 @@ def _active_tenant(repos, create_customer, create_tenant, register_connection, c
         customer=customer, tenant_code=code, display_name=f"{code.title()} Tenant"
     )
     register_connection(tenant)
+    repos.connections.mark_verified(tenant.tenant_id)
     return repos.tenants.activate(tenant.tenant_id), customer
 
 

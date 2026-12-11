@@ -13,7 +13,10 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from psycopg.conninfo import conninfo_to_dict
 
 from .errors import ValidationError
 
@@ -22,9 +25,12 @@ _INDUSTRY_ID = re.compile(r"^[A-Z][A-Z0-9]{1,9}-[0-9]{2}$")
 _CURRENCY = re.compile(r"^[A-Z]{3}$")
 _LANGUAGE = re.compile(r"^[a-z]{2}$")
 _DATABASE_NAME = re.compile(r"^[a-z_][a-z0-9_]{0,62}$")
+_PROVISIONING_PREFIX = re.compile(r"^[a-z_][a-z0-9_]*$")
 _CONNECTION_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_.$-]{0,62}$")
 _SECRET_REFERENCE = re.compile(r"^(vault|secretsmanager|env|file)://\S+$")
 _MODULE_CODE = re.compile(r"^MOD-[0-9]{2}$")
+
+_RESERVED_PG_NAMES = frozenset({"postgres", "template0", "template1"})
 
 _SECRET_SCHEMES = ("vault://", "secretsmanager://", "env://", "file://")
 
@@ -232,3 +238,60 @@ def validate_validity_window(
 ) -> None:
     if valid_from is not None and valid_until is not None and valid_until < valid_from:
         raise ValidationError("valid_until must not be earlier than valid_from")
+
+
+def validate_prefix(value: object) -> str:
+    """Validate a D-03 tenant database/role naming prefix."""
+
+    prefix = _require_text(value, "db_prefix", max_length=63)
+    if len(prefix.encode("utf-8")) > 63 or not _PROVISIONING_PREFIX.match(prefix):
+        raise ValidationError(
+            "db_prefix must be non-empty lowercase ASCII letters, digits, or "
+            "underscores starting with a letter or underscore (max 63 bytes)"
+        )
+    return prefix
+
+
+def validate_provisioning_role_name(value: object) -> str:
+    """Validate a D-03 tenant database role name (stricter than validate_db_user)."""
+
+    name = _require_text(value, "role_name", max_length=63)
+    if len(name.encode("utf-8")) > 63 or not _DATABASE_NAME.match(name):
+        raise ValidationError(
+            "role_name must be a lowercase PostgreSQL identifier "
+            "(letters, digits, underscore; max 63 bytes)"
+        )
+    return name
+
+
+def validate_reserved_pg_name(
+    name: str, *, control_db_name: str | None = None
+) -> str:
+    """Reject PostgreSQL reserved names, pg_* prefixes, and the control database."""
+
+    if name in _RESERVED_PG_NAMES or name.startswith("pg_"):
+        raise ValidationError(f"identifier '{name}' is reserved by PostgreSQL")
+    if control_db_name is not None and name == control_db_name:
+        raise ValidationError(
+            f"identifier '{name}' collides with the control database name"
+        )
+    return name
+
+
+def validate_dsn_no_inline_password(value: object, *, field: str = "dsn") -> str:
+    """Validate that a DSN is non-empty and contains no inline password."""
+
+    if not isinstance(value, str) or not value.strip():
+        raise ValidationError(f"{field} must be a non-empty connection string")
+    dsn = value.strip()
+    if "://" in dsn:
+        parsed_url = urlsplit(dsn)
+        if parsed_url.password is not None:
+            raise ValidationError(f"{field} must not contain an inline password")
+    try:
+        parsed = conninfo_to_dict(dsn)
+    except Exception as exc:
+        raise ValidationError(f"{field} is not a valid PostgreSQL connection string") from exc
+    if "password" in parsed:
+        raise ValidationError(f"{field} must not contain an inline password")
+    return dsn

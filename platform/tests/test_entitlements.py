@@ -28,6 +28,7 @@ def _active_tenant(
     )
     tenant = create_tenant(customer=customer, tenant_code=code)
     register_connection(tenant)
+    repos.connections.mark_verified(tenant.tenant_id)
     return repos.tenants.activate(tenant.tenant_id)
 
 
@@ -640,3 +641,29 @@ def test_deprecated_module_cannot_be_activated_but_can_be_deactivated(
         activation_state=ActivationState.INACTIVE,
     )
     assert deactivated.activation_state is ActivationState.INACTIVE
+
+
+def test_immediate_evaluate_uses_database_clock_without_skew(
+    repos, create_customer, create_tenant, register_connection, entitlements
+) -> None:
+    tenant = _active_tenant(
+        repos, create_customer, create_tenant, register_connection, "clock-sync"
+    )
+    entitlement = _grant(entitlements, tenant, module_code="MOD-01")
+    entitlements.record_activation(
+        tenant_id=tenant.tenant_id,
+        module_code="MOD-01",
+        activation_state=ActivationState.DEACTIVATING,
+    )
+
+    for _ in range(10):
+        decision = entitlements.evaluate(tenant.tenant_id, "MOD-01")
+        assert decision.allowed is False
+        assert decision.reason is AccessDenialReason.NOT_ACTIVE
+
+    before_valid = entitlement.valid_from - timedelta(microseconds=1)
+    skewed_decision = entitlements.evaluate(
+        tenant.tenant_id, "MOD-01", at=before_valid
+    )
+    assert skewed_decision.allowed is False
+    assert skewed_decision.reason is AccessDenialReason.ENTITLEMENT_NOT_YET_VALID

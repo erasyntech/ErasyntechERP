@@ -14,6 +14,7 @@ def test_core_migration_is_recorded(conn: psycopg.Connection) -> None:
         "001_control_db_core",
         "002_module_registry_and_entitlements",
         "003_correct_module_mapping_status",
+        "004_tenant_provisioning_attempts",
     ]
 
 
@@ -34,6 +35,7 @@ def test_expected_tables_exist(conn: psycopg.Connection) -> None:
         "customer",
         "tenant",
         "database_connection",
+        "tenant_provisioning_attempt",
         "schema_migration",
         "module_registry",
         "module_entitlement",
@@ -61,6 +63,7 @@ def test_updated_at_trigger_is_installed(conn: psycopg.Connection, create_tenant
           from pg_trigger
          where tgrelid in ('customer'::regclass, 'tenant'::regclass,
                            'database_connection'::regclass,
+                           'tenant_provisioning_attempt'::regclass,
                            'module_registry'::regclass,
                            'module_entitlement'::regclass,
                            'module_activation_sync'::regclass)
@@ -72,6 +75,7 @@ def test_updated_at_trigger_is_installed(conn: psycopg.Connection, create_tenant
         "customer_set_updated_at",
         "tenant_set_updated_at",
         "database_connection_set_updated_at",
+        "tenant_provisioning_attempt_set_updated_at",
         "module_registry_set_updated_at",
         "module_entitlement_set_updated_at",
         "module_activation_sync_set_updated_at",

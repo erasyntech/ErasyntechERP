@@ -43,3 +43,23 @@ class HealthcareResearchOnlyError(ControlDatabaseError):
 
 class ModuleNotAvailableError(ControlDatabaseError):
     """The module is deprecated or otherwise not available for new grants."""
+
+
+class PlatformAccessDenied(ControlDatabaseError):
+    """The caller is not an authorized platform operator for this action."""
+
+
+class SecretStoreError(ControlDatabaseError):
+    """Secret-store creation, retrieval, or rotation failed."""
+
+
+class ProvisioningError(ControlDatabaseError):
+    """Tenant database provisioning failed."""
+
+
+class ProvisioningConflictError(ProvisioningError):
+    """Another provisioning or cleanup operation is already active for this tenant."""
+
+
+class ProvisioningCleanupError(ProvisioningError):
+    """Compensating cleanup of external provisioning artefacts failed."""
