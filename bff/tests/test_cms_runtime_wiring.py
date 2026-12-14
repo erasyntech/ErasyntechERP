@@ -24,7 +24,29 @@ from erasyntech_bff.security import ServerSessionStore, SlidingWindowRateLimiter
 from erasyntech_control.cms import apply_cms_migrations  # noqa: E402
 from erasyntech_control.cms_repository import PostgresCmsRepository  # noqa: E402
 
-PG_BIN = Path(r"C:\Program Files\PostgreSQL\18\bin")
+def _resolve_pg_bin() -> tuple[Path, str, str] | None:
+    is_win = sys.platform.startswith("win")
+    initdb_name = "initdb.exe" if is_win else "initdb"
+    pg_ctl_name = "pg_ctl.exe" if is_win else "pg_ctl"
+
+    candidates: list[Path] = []
+    which_initdb = shutil.which(initdb_name)
+    if which_initdb:
+        candidates.append(Path(which_initdb).parent)
+    if is_win:
+        candidates.append(Path(r"C:\Program Files\PostgreSQL\18\bin"))
+    else:
+        candidates.extend([
+            Path("/usr/lib/postgresql/18/bin"),
+            Path("/usr/lib/postgresql/17/bin"),
+            Path("/usr/lib/postgresql/16/bin"),
+            Path("/usr/bin"),
+        ])
+
+    for candidate in candidates:
+        if (candidate / initdb_name).exists() and (candidate / pg_ctl_name).exists():
+            return candidate, initdb_name, pg_ctl_name
+    return None
 
 
 def _free_port() -> int:
@@ -112,8 +134,10 @@ def test_db_connection_failure_returns_503_without_leaking_dsn() -> None:
 
 @pytest.fixture(scope="module")
 def disposable_bff_pg_dsn():
-    if not (PG_BIN / "initdb.exe").exists():
-        pytest.skip("PostgreSQL 18 binaries not available")
+    resolved = _resolve_pg_bin()
+    if resolved is None:
+        pytest.skip("PostgreSQL binaries (initdb, pg_ctl) not available")
+    pg_bin, initdb_name, pg_ctl_name = resolved
 
     tmp = Path(tempfile.mkdtemp(prefix="erasyntech_bff_cms_pg_"))
     pgdata = tmp / "pgdata"
@@ -122,7 +146,7 @@ def disposable_bff_pg_dsn():
     try:
         subprocess.run(
             [
-                str(PG_BIN / "initdb.exe"),
+                str(pg_bin / initdb_name),
                 "-D",
                 str(pgdata),
                 "-U",
@@ -138,11 +162,14 @@ def disposable_bff_pg_dsn():
             timeout=60,
         )
         with (pgdata / "postgresql.conf").open("a", encoding="utf-8") as fh:
-            fh.write(f"\nport = {port}\nlisten_addresses = '127.0.0.1'\ntimezone = 'UTC'\n")
+            extra = f"\nport = {port}\nlisten_addresses = '127.0.0.1'\ntimezone = 'UTC'\n"
+            if not sys.platform.startswith("win"):
+                extra += f"unix_socket_directories = '{tmp.as_posix()}'\n"
+            fh.write(extra)
 
         subprocess.run(
             [
-                str(PG_BIN / "pg_ctl.exe"),
+                str(pg_bin / pg_ctl_name),
                 "-D",
                 str(pgdata),
                 "-l",
@@ -166,7 +193,7 @@ def disposable_bff_pg_dsn():
     finally:
         if started:
             subprocess.run(
-                [str(PG_BIN / "pg_ctl.exe"), "-D", str(pgdata), "stop", "-m", "immediate"],
+                [str(pg_bin / pg_ctl_name), "-D", str(pgdata), "stop", "-m", "immediate"],
                 check=False,
                 capture_output=True,
                 timeout=30,

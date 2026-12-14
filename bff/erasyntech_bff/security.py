@@ -17,6 +17,8 @@ import time
 from typing import Any, Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
+from .platform_permissions import PlatformPermission
+
 
 logger = logging.getLogger("erasyntech.bff.audit")
 
@@ -50,6 +52,18 @@ class Permission(str, Enum):
     ACCOUNTING_WRITE = "accounting:write"
     INVENTORY_READ = "inventory:read"
     INVENTORY_WRITE = "inventory:write"
+    ASSET_READ = "asset:read"
+    ASSET_WRITE = "asset:write"
+    ASSET_ASSIGN_REQUEST = "asset:assign:request"
+    ASSET_ASSIGN_APPROVE = "asset:assign:approve"
+    ASSET_ASSIGN_EXECUTE = "asset:assign:execute"
+    ASSET_MAINT_REQUEST = "asset:maintenance:request"
+    ASSET_MAINT_APPROVE = "asset:maintenance:approve"
+    ASSET_MAINT_EXECUTE = "asset:maintenance:execute"
+    ASSET_REPORT_EXPORT = "asset:report:export"
+    ASSET_ATTACH_READ = "asset:attachment:read"
+    ASSET_ATTACH_UPLOAD = "asset:attachment:upload"
+    ASSET_ATTACH_DELETE = "asset:attachment:delete"
     SALE_READ = "sale:read"
     SALE_WRITE = "sale:write"
     PURCHASE_READ = "purchase:read"
@@ -74,6 +88,12 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.PRODUCT_READ,
             Permission.ACCOUNTING_READ,
             Permission.INVENTORY_READ,
+            Permission.ASSET_READ,
+            Permission.ASSET_ASSIGN_REQUEST,
+            Permission.ASSET_MAINT_REQUEST,
+            Permission.ASSET_REPORT_EXPORT,
+            Permission.ASSET_ATTACH_READ,
+            Permission.ASSET_ATTACH_UPLOAD,
             Permission.SALE_READ,
             Permission.SALE_WRITE,
             Permission.PURCHASE_READ,
@@ -88,6 +108,14 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.DASHBOARD_READ,
             Permission.COMPANY_READ,
             Permission.PRODUCT_READ,
+            Permission.INVENTORY_READ,
+            Permission.ASSET_READ,
+            Permission.ASSET_ATTACH_READ,
+        }
+    ),
+    "inqilab_read_only": frozenset(
+        {
+            Permission.ASSET_READ,
             Permission.INVENTORY_READ,
         }
     ),
@@ -111,6 +139,7 @@ class SessionRecord:
     revoked: bool = False
     mfa_required: bool = False
     mfa_verified: bool = True
+    platform_permissions: frozenset[PlatformPermission] = frozenset()
 
 
 @runtime_checkable
@@ -131,6 +160,7 @@ class SessionStoreProtocol(Protocol):
         tryton_user_id: int,
         mfa_required: bool = False,
         mfa_verified: bool = True,
+        platform_permissions: frozenset[PlatformPermission] = frozenset(),
     ) -> SessionRecord: ...
 
     def get(self, session_id: str | None) -> SessionRecord | None: ...
@@ -173,6 +203,7 @@ class ServerSessionStore:
         tryton_user_id: int,
         mfa_required: bool = False,
         mfa_verified: bool = True,
+        platform_permissions: frozenset[PlatformPermission] = frozenset(),
     ) -> SessionRecord:
         if company_id not in allowed_company_ids:
             raise ValueError("Initial company_id must belong to allowed_company_ids")
@@ -195,6 +226,7 @@ class ServerSessionStore:
             expires_at=datetime.now(timezone.utc) + self._ttl,
             mfa_required=mfa_required,
             mfa_verified=mfa_verified,
+            platform_permissions=platform_permissions,
         )
         self._sessions[sid] = rec
         return rec
