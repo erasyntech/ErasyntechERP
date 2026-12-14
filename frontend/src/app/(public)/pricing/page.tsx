@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { Check, Minus } from "lucide-react";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -10,20 +11,40 @@ import { DemoBanner } from "@/components/ui/DemoBanner";
 import { MARKETPLACE_MODULES, PRICING_TIERS } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
 
+const PRICING_COPY = {
+  "en-US": {
+    badge: "Illustrative / Demo Pricing",
+    title: "Plans & Pricing",
+    subtitle:
+      "Four modular tiers designed for growing companies, mid-market operations, and enterprise deployments.",
+    monthly: "Monthly",
+    yearly: "Yearly (Demo -16%)",
+  },
+  "bn-BD": {
+    badge: "নমুনা / ডেমো মূল্য তালিকা",
+    title: "প্ল্যান ও মূল্য",
+    subtitle:
+      "বর্ধনশীল কোম্পানি, মাঝারি ব্যবসা এবং এন্টারপ্রাইজ স্থাপনার জন্য চারটি মডুলার টিয়ার।",
+    monthly: "মাসিক",
+    yearly: "বার্ষিক (ডেমো -১৬%)",
+  },
+} as const;
+
 export default function PricingPage() {
+  const { locale } = useLocale();
+  const c = PRICING_COPY[locale];
   const [billing, setBilling] = useState<"monthly" | "yearly">("monthly");
 
   return (
     <div className="mx-auto max-w-7xl space-y-10 px-4 py-10 sm:px-6 lg:px-8">
       <div className="flex flex-col items-start justify-between gap-6 md:flex-row md:items-end">
         <div className="space-y-3">
-          <Badge tone="warning">Illustrative / Demo Pricing</Badge>
+          <Badge tone="warning">{c.badge}</Badge>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Plans & Pricing
+            {c.title}
           </h1>
           <p className="max-w-2xl text-sm text-slate-600 dark:text-slate-400">
-            Four modular tiers designed for growing companies, mid-market
-            operations, and enterprise deployments.
+            {c.subtitle}
           </p>
         </div>
 
@@ -42,7 +63,7 @@ export default function PricingPage() {
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
             )}
           >
-            Monthly
+            {c.monthly}
           </button>
           <button
             type="button"
@@ -54,7 +75,7 @@ export default function PricingPage() {
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
             )}
           >
-            Yearly (Demo -16%)
+            {c.yearly}
           </button>
         </div>
       </div>

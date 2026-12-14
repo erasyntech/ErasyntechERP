@@ -12,8 +12,11 @@ import { cn } from "@/lib/utils";
 
 const PUBLIC_NAV = [
   { label: "Overview", href: "/" },
+  { label: "Products", href: "/products" },
   { label: "Marketplace", href: "/marketplace" },
   { label: "Pricing", href: "/pricing" },
+  { label: "About", href: "/about" },
+  { label: "Contact", href: "/contact" },
   { label: "Customer Portal", href: "/portal" },
   { label: "ERP Workspace", href: "/erp" },
 ] as const;

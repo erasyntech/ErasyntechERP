@@ -1,3 +1,5 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
 import {
@@ -11,6 +13,7 @@ import {
   ShieldCheck,
   Wrench,
 } from "lucide-react";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { PublicShell } from "@/components/layout/PublicShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -21,7 +24,32 @@ import {
   TARGET_INDUSTRIES,
 } from "@/lib/demo-data";
 
+const HOME_COPY = {
+  "en-US": {
+    heroBadge: "Modular Enterprise Cloud ERP",
+    heroTitleLead: "Enterprise operations,",
+    heroTitleAccent: "modular by design.",
+    heroSubtitle:
+      "Erasyntech ERP delivers an isolated, database-per-customer SaaS platform for companies, institutions, and multi-branch enterprises. Start with an industry-tailored core and activate only the modules your teams need.",
+    ctaOnboarding: "Start Hybrid Onboarding",
+    ctaProducts: "Explore Products",
+    ctaMarketplace: "Explore 11 Modules",
+  },
+  "bn-BD": {
+    heroBadge: "মডুলার এন্টারপ্রাইজ ক্লাউড ইআরপি",
+    heroTitleLead: "এন্টারপ্রাইজ পরিচালনা,",
+    heroTitleAccent: "নকশায় সম্পূর্ণ মডুলার।",
+    heroSubtitle:
+      "ইরাসিনটেক ইআরপি কোম্পানি, প্রতিষ্ঠান এবং বহু-শাখা ব্যবসার জন্য সম্পূর্ণ আলাদা ডেটাবেস-ভিত্তিক SaaS প্ল্যাটফর্ম প্রদান করে। শিল্প-উপযোগী কোর দিয়ে শুরু করুন এবং কেবল প্রয়োজনীয় মডিউলগুলো সক্রিয় করুন।",
+    ctaOnboarding: "হাইব্রিড অনবোর্ডিং শুরু করুন",
+    ctaProducts: "পণ্যসমূহ দেখুন",
+    ctaMarketplace: "১১টি মডিউল দেখুন",
+  },
+} as const;
+
 export default function LandingPage() {
+  const { locale } = useLocale();
+  const c = HOME_COPY[locale];
   const featuredModules = MARKETPLACE_MODULES.slice(0, 6);
 
   return (
@@ -32,38 +60,35 @@ export default function LandingPage() {
           <div className="space-y-6 lg:col-span-7">
             <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Modular Enterprise Cloud ERP</span>
+              <span>{c.heroBadge}</span>
             </div>
 
             <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl dark:text-white">
-              Enterprise operations,{" "}
+              {c.heroTitleLead}{" "}
               <span className="text-teal-600 dark:text-teal-400">
-                modular by design.
+                {c.heroTitleAccent}
               </span>
             </h1>
 
             <p className="max-w-2xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
-              Erasyntech ERP delivers an isolated, database-per-customer SaaS
-              platform for companies, institutions, and multi-branch
-              enterprises. Start with an industry-tailored core and activate
-              only the modules your teams need.
+              {c.heroSubtitle}
             </p>
 
             <div className="flex flex-wrap items-center gap-3">
               <Link href="/onboarding">
                 <Button size="lg">
-                  Start Hybrid Onboarding
+                  {c.ctaOnboarding}
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </Link>
-              <Link href="/erp">
+              <Link href="/products">
                 <Button variant="outline" size="lg">
-                  Open ERP Workspace
+                  {c.ctaProducts}
                 </Button>
               </Link>
               <Link href="/marketplace">
                 <Button variant="ghost" size="lg">
-                  Explore 11 Modules
+                  {c.ctaMarketplace}
                 </Button>
               </Link>
             </div>

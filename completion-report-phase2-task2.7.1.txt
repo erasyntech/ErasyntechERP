@@ -1,0 +1,20 @@
+Phase 2 — Task 2.7.1: Security Research Audit Findings Correction - COMPLETE
+
+All three minor findings from the independent security research quality audit
+have been applied to research/architecture/SECURITY-ARCHITECTURE-RESEARCH.md.
+
+Corrections:
+1. STRIDE threat count: 24 -> 15 fully classified distinct entries (S1-E3) with
+   "24" clarified as total discussion breadth across STRIDE tables
+2. Requirement traceability scope: 367 total IDs clarified as baseline count;
+   security research maps only the security-relevant subset
+3. GAP table clarity: All GAP/DR-GAP/AC-GAP statuses verified against RTM v0.2
+   baseline; all statuses preserved exactly; no changes needed
+
+Five-level access-control terminology verified: Model -> Action -> Field -> Button ->
+Record rule. No duplicate "button".
+
+Restrictions: All 24 task restrictions respected. No baseline documents modified.
+No requirement IDs created or changed. ADR-003 topology remains Proposed/Pending.
+
+Output: completion-report-phase2-task2.7.1.txt created.

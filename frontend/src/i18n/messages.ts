@@ -43,6 +43,29 @@ export const MESSAGES = {
     "dialog.cancel": "Cancel",
     "state.loading": "Loading...",
     "state.authRequired": "Auth Required / Preview",
+    "inqilab.brand": "Inqilab Inventory",
+    "inqilab.subtitle": "Asset & Stock Workspace",
+    "inqilab.nav.dashboard": "Dashboard",
+    "inqilab.nav.consumables": "Consumables",
+    "inqilab.nav.assets": "Asset Register",
+    "inqilab.nav.assignments": "Assignments & Transfers",
+    "inqilab.nav.maintenance": "Maintenance",
+    "inqilab.nav.reports": "Reports & Exports",
+    "comingSoon.badge": "Coming Soon",
+    "comingSoon.backHome": "Back to Home",
+    "comingSoon.contactUs": "Contact Us",
+    "comingSoon.portal.title": "Customer Portal — Coming Soon",
+    "comingSoon.portal.description":
+      "We are preparing the Erasyntech ERP Customer Portal for subscription management, module entitlements, and organization administration.",
+    "comingSoon.erp.title": "ERP Workspace — Coming Soon",
+    "comingSoon.erp.description":
+      "The multi-tenant Erasyntech ERP Workspace is being finalized for modular business operations across accounting, inventory, sales, and more.",
+    "comingSoon.login.title": "Sign In — Coming Soon",
+    "comingSoon.login.description":
+      "Secure organization sign-in for Erasyntech ERP will be available soon. Please check back or contact our team for early access.",
+    "comingSoon.register.title": "Get Started — Coming Soon",
+    "comingSoon.register.description":
+      "Self-service organization onboarding and workspace provisioning will be available soon. Contact us to schedule a guided setup.",
   },
   "bn-BD": {
     "app.name": "ইরাসিনটেক ইআরপি",
@@ -81,6 +104,29 @@ export const MESSAGES = {
     "dialog.cancel": "বাতিল",
     "state.loading": "লোড হচ্ছে...",
     "state.authRequired": "প্রমাণীকরণ প্রয়োজন / প্রিভিউ",
+    "inqilab.brand": "ইনকিলাব ইনভেন্টরি",
+    "inqilab.subtitle": "সম্পদ ও মজুদ ওয়ার্কস্পেস",
+    "inqilab.nav.dashboard": "ড্যাশবোর্ড",
+    "inqilab.nav.consumables": "ব্যবহার্য মজুদ",
+    "inqilab.nav.assets": "স্থায়ী সম্পদ নিবন্ধন",
+    "inqilab.nav.assignments": "বরাদ্দ ও স্থানান্তর",
+    "inqilab.nav.maintenance": "রক্ষণাবেক্ষণ",
+    "inqilab.nav.reports": "প্রতিবেদন ও রপ্তানি",
+    "comingSoon.badge": "শীঘ্রই আসছে",
+    "comingSoon.backHome": "হোমপেজে ফিরে যান",
+    "comingSoon.contactUs": "যোগাযোগ করুন",
+    "comingSoon.portal.title": "গ্রাহক পোর্টাল — শীঘ্রই আসছে",
+    "comingSoon.portal.description":
+      "সাবস্ক্রিপশন পরিচালনা, মডিউল সুবিধা এবং প্রতিষ্ঠান প্রশাসনের জন্য ইরাসিনটেক ইআরপি গ্রাহক পোর্টাল প্রস্তুত করা হচ্ছে।",
+    "comingSoon.erp.title": "ইআরপি ওয়ার্কস্পেস — শীঘ্রই আসছে",
+    "comingSoon.erp.description":
+      "হিসাবরক্ষণ, মজুদ, বিক্রয় এবং অন্যান্য ব্যবসায়িক কার্যক্রমের জন্য মাল্টি-টেন্যান্ট ইরাসিনটেক ইআরপি ওয়ার্কস্পেস চূড়ান্ত করা হচ্ছে।",
+    "comingSoon.login.title": "সাইন ইন — শীঘ্রই আসছে",
+    "comingSoon.login.description":
+      "ইরাসিনটেক ইআরপি-তে নিরাপদ সাইন ইন সুবিধা শীঘ্রই চালু হবে। প্রাথমিক অ্যাক্সেসের জন্য আমাদের টিমের সাথে যোগাযোগ করুন।",
+    "comingSoon.register.title": "শুরু করুন — শীঘ্রই আসছে",
+    "comingSoon.register.description":
+      "স্বয়ংক্রিয় প্রতিষ্ঠান অনবোর্ডিং এবং ওয়ার্কস্পেস সেটআপ শীঘ্রই চালু হবে। গাইডেড সেটআপের জন্য আমাদের সাথে যোগাযোগ করুন।",
   },
 } as const;
 

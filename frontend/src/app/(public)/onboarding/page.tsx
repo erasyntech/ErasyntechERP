@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2 } from "lucide-react";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -12,7 +13,24 @@ import { Select } from "@/components/ui/Select";
 import { MARKETPLACE_MODULES, TARGET_INDUSTRIES } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
 
+const ONBOARDING_COPY = {
+  "en-US": {
+    badge: "Hybrid Onboarding Model",
+    title: "Configure Your ERP Workspace",
+    subtitle:
+      "Select your industry to load a recommended package, customize your module selection, and preview workspace localization.",
+  },
+  "bn-BD": {
+    badge: "হাইব্রিড অনবোর্ডিং মডেল",
+    title: "আপনার ইআরপি ওয়ার্কস্পেস কনফিগার করুন",
+    subtitle:
+      "প্রস্তাবিত প্যাকেজ লোড করতে আপনার শিল্প নির্বাচন করুন, মডিউল কাস্টমাইজ করুন এবং ওয়ার্কস্পেস লোকালাইজেশন প্রিভিউ দেখুন।",
+  },
+} as const;
+
 export default function OnboardingPage() {
+  const { locale: activeLocale } = useLocale();
+  const c = ONBOARDING_COPY[activeLocale];
   const defaultIndustry = TARGET_INDUSTRIES[0]!;
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [industryId, setIndustryId] = useState(defaultIndustry.id);
@@ -48,13 +66,12 @@ export default function OnboardingPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
       <div className="space-y-2">
-        <Badge tone="info">Hybrid Onboarding Model</Badge>
+        <Badge tone="info">{c.badge}</Badge>
         <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-          Configure Your ERP Workspace
+          {c.title}
         </h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          Select your industry to load a recommended package, customize your
-          module selection, and preview workspace localization.
+          {c.subtitle}
         </p>
       </div>
 

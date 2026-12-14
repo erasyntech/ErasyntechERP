@@ -5,9 +5,9 @@ import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Erasyntech ERP",
+  title: "Erasyntech ERP — Modular Enterprise Cloud ERP",
   description:
-    "Erasyntech Enterprise Resource Planning — Custom Web Application",
+    "Erasyntech ERP delivers an isolated, database-per-customer SaaS platform for companies, institutions, and multi-branch enterprises.",
 };
 
 export default function RootLayout({
