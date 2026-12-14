@@ -1,5 +1,5 @@
 import React from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { LocaleProvider, useLocale } from "@/components/i18n/LocaleProvider";
 import { ComingSoonPage, type ComingSoonVariant } from "@/components/public/ComingSoonPage";
