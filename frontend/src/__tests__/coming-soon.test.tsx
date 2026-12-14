@@ -5,6 +5,17 @@ import { LocaleProvider, useLocale } from "@/components/i18n/LocaleProvider";
 import { ComingSoonPage, type ComingSoonVariant } from "@/components/public/ComingSoonPage";
 import { MARKETPLACE_MODULES, TARGET_INDUSTRIES } from "@/lib/demo-data";
 
+// Reset locale to English before each test so heading assertions are deterministic
+beforeEach(() => {
+  if (typeof window !== "undefined" && window.localStorage) {
+    try {
+      window.localStorage.setItem("erasyntech_locale", "en-US");
+    } catch {
+      // Ignore storage errors in restricted test environments
+    }
+  }
+});
+
 function LocaleTestHarness({ variant }: { variant: ComingSoonVariant }) {
   const { setLocale } = useLocale();
   return (
