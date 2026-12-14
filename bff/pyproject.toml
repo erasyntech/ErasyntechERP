@@ -11,6 +11,7 @@ dependencies = [
     "fastapi>=0.165.1,<1.0",
     "pydantic>=2.9.0,<3",
     "psycopg[binary,pool]>=3.1",
+    "python-multipart>=0.0.6",
     "erasyntech-control>=0.1.0",
     "erasyntech-tryton-integration>=0.1.0",
 ]
