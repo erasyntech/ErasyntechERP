@@ -7,5 +7,7 @@
 [database]
 uri = postgresql://<DB_USER>:<DB_PASSWORD>@<DB_HOST>:<DB_PORT>/
 path = <TRYTON_DATA_PATH>
+minconn = 1
+maxconn = 8
 [session]
 super_pwd =

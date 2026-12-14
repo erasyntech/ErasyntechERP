@@ -1,0 +1,176 @@
+<?xml version="1.0"?>
+<tryton>
+    <data>
+        <record model="ir.sequence.type" id="seq_type_asset">
+            <field name="name">Inqilab Physical Asset</field>
+        </record>
+        <record model="ir.sequence.strict" id="seq_asset">
+            <field name="name">Inqilab Physical Asset</field>
+            <field name="sequence_type" ref="seq_type_asset"/>
+            <field name="prefix">AST-</field>
+            <field name="padding" eval="6"/>
+        </record>
+
+        <record model="ir.model.access" id="access_asset_category">
+            <field name="model">inqilab.asset.category</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_asset">
+            <field name="model">inqilab.asset</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_asset_category_company">
+            <field name="name">Asset Category in Companies</field>
+            <field name="model">inqilab.asset.category</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_asset_category_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_asset_category_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_asset_company">
+            <field name="name">Asset in Companies</field>
+            <field name="model">inqilab.asset</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_asset_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_asset_company"/>
+        </record>
+
+        <record model="ir.message" id="msg_category_code_unique">
+            <field name="text">Asset category code must be unique per company.</field>
+        </record>
+        <record model="ir.message" id="msg_asset_code_unique">
+            <field name="text">Asset code must be unique per company.</field>
+        </record>
+        <record model="ir.message" id="msg_asset_serial_unique">
+            <field name="text">Serial number must be unique per company.</field>
+        </record>
+
+        <record model="ir.model.access" id="access_asset_assignment">
+            <field name="model">inqilab.asset.assignment</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_asset_transfer">
+            <field name="model">inqilab.asset.transfer</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_asset_audit">
+            <field name="model">inqilab.asset.audit</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_asset_assignment_company">
+            <field name="name">Asset Assignment in Companies</field>
+            <field name="model">inqilab.asset.assignment</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_asset_assignment_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_asset_assignment_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_asset_transfer_company">
+            <field name="name">Asset Transfer in Companies</field>
+            <field name="model">inqilab.asset.transfer</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_asset_transfer_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_asset_transfer_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_asset_audit_company">
+            <field name="name">Asset Audit in Companies</field>
+            <field name="model">inqilab.asset.audit</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_asset_audit_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_asset_audit_company"/>
+        </record>
+
+        <record model="ir.model.access" id="access_asset_maintenance">
+            <field name="model">inqilab.asset.maintenance</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule.group" id="rule_group_asset_maintenance_company">
+            <field name="name">Asset Maintenance in Companies</field>
+            <field name="model">inqilab.asset.maintenance</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_asset_maintenance_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_asset_maintenance_company"/>
+        </record>
+
+        <record model="ir.message" id="msg_attachment_key_unique">
+            <field name="text">Attachment storage object key must be unique.</field>
+        </record>
+        <record model="ir.model.access" id="access_asset_attachment">
+            <field name="model">inqilab.asset.attachment</field>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule.group" id="rule_group_asset_attachment_company">
+            <field name="name">Asset Attachment in Companies</field>
+            <field name="model">inqilab.asset.attachment</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_asset_attachment_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_asset_attachment_company"/>
+        </record>
+    </data>
+</tryton>

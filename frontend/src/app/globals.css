@@ -73,6 +73,23 @@ body {
   outline-offset: 2px;
 }
 
+.theme-inqilab {
+  --bg-canvas: #f9fafb;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f3f4f6;
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+  --border-subtle: #e5e7eb;
+  --brand-primary: #b91c1c;
+  --brand-primary-hover: #7f1d1d;
+  --brand-primary-soft: #fee2e2;
+}
+
+.theme-inqilab :focus-visible {
+  outline: 2px solid #b91c1c;
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

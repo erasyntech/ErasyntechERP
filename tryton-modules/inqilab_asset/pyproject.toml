@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "trytond-inqilab-asset"
+version = "8.0.0"
+description = "Inqilab Cultural Centre Physical Fixed Asset Register for Tryton 8.0.15"
+requires-python = ">=3.11"
+dependencies = [
+    "trytond==8.0.15",
+    "trytond-company>=8.0,<8.1",
+    "trytond-product>=8.0,<8.1",
+    "trytond-stock>=8.0,<8.1",
+]
+
+[project.entry-points."trytond.modules"]
+inqilab_asset = "inqilab_asset"
+
+[tool.setuptools]
+packages = ["inqilab_asset"]
+
+[tool.setuptools.package-data]
+inqilab_asset = ["tryton.cfg", "*.xml"]

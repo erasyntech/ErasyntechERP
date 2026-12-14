@@ -75,8 +75,8 @@ export function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
 
   return (
     <>
-      <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-xs sm:px-6 dark:border-slate-800 dark:bg-slate-950/95">
-        <div className="flex items-center gap-3">
+      <header className="sticky top-0 z-30 flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur-xs sm:gap-3 sm:px-6 dark:border-slate-800 dark:bg-slate-950/95">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <button
             type="button"
             onClick={onOpenMobileMenu}
@@ -89,7 +89,7 @@ export function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
           <button
             type="button"
             onClick={() => setSearchOpen(true)}
-            className="flex h-9 w-48 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-100 sm:w-64 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-slate-700"
+            className="flex h-9 w-32 items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-500 transition-colors hover:border-slate-300 hover:bg-slate-100 sm:w-44 lg:w-64 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-slate-700"
           >
             <span className="flex items-center gap-2 truncate">
               <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -177,7 +177,7 @@ export function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
                 className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400"
                 aria-hidden="true"
               />
-              <span>{companyLabel}</span>
+              <span className="max-w-[120px] truncate">{companyLabel}</span>
               <ChevronDown
                 className="h-3 w-3 text-slate-400"
                 aria-hidden="true"

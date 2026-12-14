@@ -57,6 +57,7 @@ class _SharedTestSessionStore:
         tryton_user_id: int,
         mfa_required: bool = False,
         mfa_verified: bool = True,
+        platform_permissions: frozenset = frozenset(),
     ) -> SessionRecord:
         rec = SessionRecord(
             session_id=secrets.token_urlsafe(32),
@@ -73,6 +74,7 @@ class _SharedTestSessionStore:
             expires_at=datetime.now(timezone.utc) + self._ttl,
             mfa_required=mfa_required,
             mfa_verified=mfa_verified,
+            platform_permissions=platform_permissions,
         )
         self._rows[rec.session_id] = replace(rec)
         return replace(rec)
