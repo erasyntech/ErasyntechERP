@@ -9,6 +9,7 @@ import pytest
 
 from erasyntech_control import (
     AwsSecretsManagerStore,
+    SchemeRoutingSecretStore,
     SecretStore,
     SecretStoreError,
     ValidationError,
@@ -146,5 +147,10 @@ def test_build_secret_store_blocks_file_fallback_in_production_and_staging(
         aws_secret_access_key="stub-secret",
     )
     prod_store = build_secret_store("production", aws_client=client)
-    assert isinstance(prod_store, AwsSecretsManagerStore)
-    assert prod_store.region_name == "ap-southeast-1"
+    assert isinstance(prod_store, SchemeRoutingSecretStore)
+    # env:// references still resolve in production via the process env…
+    monkeypatch.setenv("INQILAB_SUPABASE_DB_PASSWORD", "sentinel-env-secret")
+    assert prod_store.retrieve("env://INQILAB_SUPABASE_DB_PASSWORD") == "sentinel-env-secret"
+    # …but file:// references have no store in production (no file fallback).
+    with pytest.raises(SecretStoreError, match="no file secret store"):
+        prod_store.retrieve("file:///tmp/any.secret")

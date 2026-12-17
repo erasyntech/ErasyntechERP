@@ -104,7 +104,9 @@ from .retention import (
 )
 from .secrets import (
     AwsSecretsManagerStore,
+    EnvironmentSecretStore,
     FileSecretStore,
+    SchemeRoutingSecretStore,
     SecretStore,
     parse_secretsmanager_reference,
 )
@@ -133,6 +135,7 @@ __all__ = [
     "DuplicateEntityError",
     "EntitlementService",
     "EntitlementSource",
+    "EnvironmentSecretStore",
     "FileSecretStore",
     "HealthcareResearchOnlyError",
     "InvalidTransitionError",
@@ -172,6 +175,7 @@ __all__ = [
     "RetentionGovernanceService",
     "RetentionPolicyError",
     "RetentionRule",
+    "SchemeRoutingSecretStore",
     "SecretStore",
     "SecretStoreError",
     "SyncStatus",

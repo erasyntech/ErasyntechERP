@@ -245,6 +245,131 @@ class FileSecretStore:
         return f"FileSecretStore(base_dir={str(self._base_dir)!r})"
 
 
+_ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class EnvironmentSecretStore:
+    """Read-only SecretStore resolving ``env://NAME`` from the process environment.
+
+    Values are operator-injected (e.g. Render dashboard env vars); the
+    application never creates or rotates them. Missing/empty variables fail
+    closed with the variable *name* only — never the value (if any).
+    """
+
+    def __init__(self, environ: Any = None) -> None:
+        self._environ = environ
+
+    @staticmethod
+    def _name_from_reference(reference: str) -> str:
+        validated = validation.validate_secret_reference(reference)
+        parsed = urlsplit(validated)
+        if (
+            parsed.scheme != "env"
+            or parsed.username
+            or parsed.password
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise SecretStoreError("EnvironmentSecretStore accepts env:// references only")
+        raw = f"{parsed.netloc}{parsed.path}"
+        name = raw[1:] if raw.startswith("/") else raw
+        if not _ENV_NAME_RE.match(name):
+            raise SecretStoreError("env:// reference must name a single environment variable")
+        return name
+
+    def retrieve(self, reference: str) -> str:
+        name = self._name_from_reference(reference)
+        environ = os.environ if self._environ is None else self._environ
+        value = environ.get(name)
+        if value is None or value == "":
+            raise SecretStoreError(f"environment variable {name} is not set")
+        return value
+
+    def create(self, secret_value: str) -> str:
+        raise SecretStoreError(
+            "environment-backed secrets are operator-injected and cannot be created"
+        )
+
+    def rotate(self, reference: str, new_secret_value: str) -> str:
+        raise SecretStoreError(
+            "environment-backed secrets are operator-injected and cannot be rotated"
+        )
+
+    def __repr__(self) -> str:
+        return "EnvironmentSecretStore(source='environment')"
+
+
+class SchemeRoutingSecretStore:
+    """SecretStore dispatching by reference scheme to env/file/AWS stores.
+
+    Child stores are built lazily (factories) so an ``env://``-only runtime
+    needs no file directory or AWS client. Unknown schemes fail closed.
+    ``create`` delegates to the configured writable default store.
+    """
+
+    def __init__(
+        self,
+        *,
+        env_store: Any = None,
+        file_store: Any = None,
+        _file_factory: Any = None,
+        aws_store: Any = None,
+        _default_store: Any = None,
+        _default_factory: Any = None,
+    ) -> None:
+        self._env_store = env_store if env_store is not None else EnvironmentSecretStore()
+        self._file_store = file_store
+        self._file_factory = _file_factory
+        self._aws_store = aws_store
+        self._default_store = _default_store
+        self._default_factory = _default_factory
+
+    def _file(self) -> Any:
+        if self._file_store is None and self._file_factory is not None:
+            self._file_store = self._file_factory()
+        if self._file_store is None:
+            raise SecretStoreError("no file secret store is configured for 'file://' references")
+        return self._file_store
+
+    def _default(self) -> Any:
+        if self._default_store is None and self._default_factory is not None:
+            self._default_store = self._default_factory()
+        if self._default_store is None:
+            raise SecretStoreError("no writable secret store is configured")
+        return self._default_store
+
+    def _store_for(self, reference: str) -> Any:
+        validated = validation.validate_secret_reference(reference)
+        scheme = validated.split("://", 1)[0]
+        if scheme == "env":
+            return self._env_store
+        if scheme == "file":
+            return self._file()
+        if scheme == "secretsmanager":
+            if self._aws_store is None:
+                raise SecretStoreError(
+                    "no Secrets Manager store is configured for 'secretsmanager://' references"
+                )
+            return self._aws_store
+        raise SecretStoreError(f"no secret store is configured for '{scheme}://' references")
+
+    def retrieve(self, reference: str) -> str:
+        return self._store_for(reference).retrieve(reference)
+
+    def create(self, secret_value: str) -> str:
+        return self._default().create(secret_value)
+
+    def rotate(self, reference: str, new_secret_value: str) -> str:
+        return self._store_for(reference).rotate(reference, new_secret_value)
+
+    def __repr__(self) -> str:
+        return (
+            "SchemeRoutingSecretStore("
+            f"env=True, file={self._file_store is not None or self._file_factory is not None}, "
+            f"secretsmanager={self._aws_store is not None})"
+        )
+
+
 _AWS_REGION_RE = re.compile(r"^[a-z]{2}(-[a-z]+)+-\d+$")
 _SECRET_ID_CHAR_RE = re.compile(r"^[A-Za-z0-9/_+=.@:-]+$")
 
@@ -455,6 +580,12 @@ def build_secret_store(
     Production and staging environments NEVER silently fall back to
     ``FileSecretStore``. They require explicit ``secretsmanager`` backend
     configuration and ``ERASYNTECH_AWS_REGION``.
+
+    The returned store routes by reference scheme: ``env://`` always resolves
+    via the process environment (operator-injected, e.g. Render dashboard),
+    ``file://`` is available outside production/staging only, and
+    ``secretsmanager://`` requires the AWS backend above. Child stores are
+    built lazily (file) so env-only runtimes need no secret directory.
     """
     env_name = (environment or os.environ.get("ERASYNTECH_ENV", "development")).strip().lower()
     backend = os.environ.get("ERASYNTECH_SECRET_BACKEND", "").strip().lower()
@@ -468,15 +599,23 @@ def build_secret_store(
             raise SecretStoreError(
                 "Production/staging requires explicit ERASYNTECH_SECRET_BACKEND=secretsmanager (OQ-014)"
             )
-        return AwsSecretsManagerStore.from_env(client=aws_client)
+        aws_store = AwsSecretsManagerStore.from_env(client=aws_client)
+        return SchemeRoutingSecretStore(aws_store=aws_store, _default_store=aws_store)
 
     if backend == "secretsmanager":
-        return AwsSecretsManagerStore.from_env(client=aws_client)
-    if file_dir is None:
-        raw_dir = os.environ.get("ERASYNTECH_SECRET_FILE_DIR", "").strip()
-        if not raw_dir:
-            raise SecretStoreError(
-                "ERASYNTECH_SECRET_FILE_DIR is required for development FileSecretStore"
-            )
-        file_dir = raw_dir
-    return FileSecretStore(file_dir)
+        aws_store = AwsSecretsManagerStore.from_env(client=aws_client)
+        return SchemeRoutingSecretStore(aws_store=aws_store, _default_store=aws_store)
+
+    def _make_file_store() -> FileSecretStore:
+        raw_dir = file_dir
+        if raw_dir is None:
+            raw_dir = os.environ.get("ERASYNTECH_SECRET_FILE_DIR", "").strip()
+            if not raw_dir:
+                raise SecretStoreError(
+                    "ERASYNTECH_SECRET_FILE_DIR is required for development FileSecretStore"
+                )
+        return FileSecretStore(raw_dir)
+
+    return SchemeRoutingSecretStore(
+        _file_factory=_make_file_store, _default_factory=_make_file_store
+    )

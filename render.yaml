@@ -6,63 +6,60 @@
 services:
   - type: web
     name: erasyntech-bff
-    runtime: python
+    # Docker runtime (see ./Dockerfile): installs the local packages from
+    # repo-relative paths and starts the env-driven hosted factory.
+    # NOTE: plan=free spins down after 15 min idle (not 24/7); see
+    # planning/implementation/TASK-65-24-7-HOSTING-READINESS-ASSESSMENT.md.
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     plan: free
     region: singapore
-    # Build: install the local BFF package with server extras + platform/control deps
-    buildCommand: |
-      pip install --upgrade pip
-      pip install -e bff[server]
-      pip install -e tryton_integration
-      pip install -e ../platform
-    # Start: factory app with uvicorn, binding to $PORT
-    startCommand: |
-      PYTHONPATH=platform:bff uvicorn erasyntech_bff.app:create_bff_app --factory --host 0.0.0.0 --port $PORT
     # Health check uses the actual /api/v1/health endpoint
     healthCheckPath: /api/v1/health
     # Environment variables (placeholders — actual values set in Render Dashboard)
     envVars:
-      - key: PYTHON_VERSION
-        value: "3.11"
       - key: TZ
         value: "UTC"
       - key: ERASYNTECH_ENV
         value: "demo"
-      # Control plane DSN (PostgreSQL, read-only for verification; set via secret)
+      # Control plane DSN (PostgreSQL; set via secret)
       - key: ERASYNTECH_CONTROL_DSN
         sync: false
-      # Tenant admin DSN (for provisioning; set via secret)
-      - key: ERASYNTECH_TENANT_ADMIN_DSN
+      # Tenant DB password, resolved at startup from the Control Plane
+      # database_connection record (encrypted_password_ref =
+      # env://INQILAB_SUPABASE_DB_PASSWORD). The registry record is the
+      # single source of truth for tenant endpoint metadata (host, port,
+      # database, user, ssl_mode); do NOT set ERASYNTECH_TENANT_DB_* or
+      # ERASYNTECH_TRYTON_DATABASE_URI here — hosted startup fails closed
+      # if they are present. Provisioning variables belong to the separate
+      # provisioning environment, not this web service.
+      - key: INQILAB_SUPABASE_DB_PASSWORD
         sync: false
-      - key: ERASYNTECH_TENANT_ADMIN_PASSWORD_REF
+      - key: ERASYNTECH_TRYTON_DB_MAXCONN
+        value: "8"
+      - key: ERASYNTECH_TRYTON_DATA_PATH
+        value: "/tmp/erasyntech-tryton-data"
+      # Demo accounts for the BFF (JSON list; passwords live in Tryton, never here)
+      - key: ERASYNTECH_BFF_ACCOUNTS_JSON
         sync: false
-      # Tenant database connection parameters
-      - key: ERASYNTECH_TENANT_DB_HOST
+      - key: ERASYNTECH_CONTROL_POOL_MIN
+        value: "1"
+      - key: ERASYNTECH_CONTROL_POOL_MAX
+        value: "10"
+      # Supabase Storage (private bucket; server-side service role only)
+      - key: SUPABASE_URL
         sync: false
-      - key: ERASYNTECH_TENANT_DB_PORT
+      - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
-      - key: ERASYNTECH_TENANT_DB_PREFIX
+      - key: ASSET_STORAGE_BUCKET
         sync: false
-      - key: ERASYNTECH_TENANT_DB_SSL_MODE
-        value: "require"
-      # Secrets backend
-      - key: ERASYNTECH_SECRET_BACKEND
-        value: "file"
-      - key: ERASYNTECH_SECRET_FILE_DIR
-        value: "/etc/erasyntech/secrets"
-      # AWS/KMS (if using AWS secrets backend)
-      - key: ERASYNTECH_AWS_REGION
-        sync: false
-      - key: ERASYNTECH_AWS_KMS_KEY_ID
-        sync: false
-      - key: ERASYNTECH_AWS_SECRET_PREFIX
-        sync: false
+      # Tenant DB secrets resolve from env:// references via the process
+      # environment (see INQILAB_SUPABASE_DB_PASSWORD above); no file/AWS
+      # secret backend is configured for this demo web service.
       # CORS — restrict to the actual Cloudflare Pages preview/production origin(s)
       - key: ALLOWED_ORIGINS
         value: "https://preview.erasyntech-public-preview.pages.dev"
-      # Frontend internal BFF URL (used by Next.js rewrites in dev; not used in static export)
-      - key: BFF_INTERNAL_URL
-        value: "http://127.0.0.1:8000"
       # ClamAV (CMS media scanner) — leave empty to fail closed
       - key: CMS_CLAMD_HOST
         sync: false
@@ -80,6 +77,3 @@ services:
         value: "20971520"
       - key: CMS_CLAMD_CHUNK_SIZE
         value: "65536"
-      # Test-only (not used in production)
-      - key: ERASYNTECH_TEST_PG_DSN
-        sync: false
