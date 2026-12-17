@@ -563,12 +563,15 @@ def create_bff_app(
             platform_permissions=platform_permissions,
         )
 
+        # Cross-site hosted frontends (e.g. Cloudflare Pages -> Render BFF)
+        # require SameSite=None with Secure; same-site/local dev keeps Lax.
+        samesite = "none" if cookie_secure else "lax"
         response.set_cookie(
             key=SESSION_COOKIE_NAME,
             value=session.session_id,
             httponly=True,
             secure=cookie_secure,
-            samesite="lax",
+            samesite=samesite,
             path="/",
             max_age=3600,
         )
@@ -577,7 +580,7 @@ def create_bff_app(
             value=session.csrf_token,
             httponly=False,
             secure=cookie_secure,
-            samesite="lax",
+            samesite=samesite,
             path="/",
             max_age=3600,
         )

@@ -136,6 +136,12 @@ function readCsrfCookie(): string | null {
   return match ? decodeURIComponent(match.split("=")[1] ?? "") : null;
 }
 
+// Browser-side BFF base URL. Unset by default (relative paths: local dev
+// via Next rewrites, or same-origin proxies). Set NEXT_PUBLIC_BFF_URL at
+// Pages build time to call a hosted BFF (e.g. Render) cross-origin; the
+// Pages preview behavior is unchanged when it is not set.
+const BFF_BASE_URL = (process.env.NEXT_PUBLIC_BFF_URL ?? "").replace(/\/+$/, "");
+
 export async function bffFetch<T>(
   path: string,
   init: RequestInit = {}
@@ -152,7 +158,8 @@ export async function bffFetch<T>(
     }
   }
 
-  const res = await fetch(path, {
+  const url = path.startsWith("http") ? path : `${BFF_BASE_URL}${path}`;
+  const res = await fetch(url, {
     ...init,
     headers,
     credentials: "include",

@@ -24,6 +24,7 @@ dependencies = [
     "trytond-account-invoice>=8.0,<8.1",
     "trytond-account-invoice-stock>=8.0,<8.1",
     "trytond-account-stock-continental>=8.0,<8.1",
+    "trytond-account-asset>=8.0,<8.1",
     "trytond-sale>=8.0,<8.1",
     "trytond-purchase>=8.0,<8.1",
     "trytond-production>=8.0,<8.1",
