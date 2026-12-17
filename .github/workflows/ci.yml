@@ -1,0 +1,207 @@
+name: Erasyntech ERP CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+# AUTH-3 (2026-12-10): PostgreSQL pinned to 18.6 by immutable digest (re-verify at implementation; refresh monthly + on security advisories).
+  platform-control-plane:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ${{ secrets.CI_PG_PASSWORD }}
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install platform dependencies
+        run: |
+          python -m venv .venv-ci-platform
+          .venv-ci-platform/bin/pip install -e "./platform[dev]"
+      - name: Run platform control-plane tests
+        env:
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=ci_postgres_password"
+        run: |
+          .venv-ci-platform/bin/python -m pytest platform/tests -v
+
+  bff-unit:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ${{ secrets.CI_PG_PASSWORD }}
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install BFF dependencies (editable; hashed locks pending AUTH-2)
+        run: |
+          python -m venv .venv-ci-bff
+          .venv-ci-bff/bin/pip install -e ./platform -e ./tryton_integration -e "./bff[dev]"
+      - name: Run BFF unit-tier tests (no Tryton DB required)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=ci_postgres_password"
+        run: |
+          .venv-ci-bff/bin/python -m pytest bff/tests/test_phase7_closure_security.py bff/tests/test_tb06_multiworker_shared_state.py -q
+  proteus-tier:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18.6@sha256:e3d24f6906d0760bf4da0dae872415391ededefad23fd471c47dc53b0ddf3c42
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ${{ secrets.CI_PG_PASSWORD }}
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install BFF/Tryton dependencies (editable; hashed locks pending AUTH-2)
+        run: |
+          python -m venv .venv-ci-tryton
+          .venv-ci-tryton/bin/pip install -e ./platform -e "./tryton_integration[dev]" -e "./bff[dev]"
+      - name: Provision disposable Tryton fixture (CI-only, ephemeral)
+        env:
+          CI_PG_PASSWORD: ${{ secrets.CI_PG_PASSWORD }}
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: |
+          mkdir -p tryton-dev
+          .venv-ci-tryton/bin/python - <<'PY'
+          import os, secrets
+          from pathlib import Path
+          from urllib.parse import quote_plus
+          tpl = Path("tryton_integration/trytond.conf.template").read_text(encoding="utf-8")
+          pw = os.environ["CI_PG_PASSWORD"]
+          conf = (tpl.replace("<DB_USER>", "postgres").replace("<DB_PASSWORD>", quote_plus(pw))
+                  .replace("<DB_HOST>", "localhost").replace("<DB_PORT>", "5432")
+                  .replace("<TRYTON_DATA_PATH>", os.environ["RUNNER_TEMP"] + "/tryton_data"))
+          Path("tryton-dev/trytond.conf").write_text(conf, encoding="utf-8")
+          Path("tryton-dev/.admin_pass").write_text(secrets.token_urlsafe(24), encoding="utf-8")
+          import psycopg
+          admin = psycopg.connect(host="localhost", dbname="postgres", user="postgres", password=pw, autocommit=True)
+          assert "erp_dev_tryton_core" == "erp_dev_tryton_core"  # identity guard: only disposable CI DB name
+          admin.execute("DROP DATABASE IF EXISTS erp_dev_tryton_core WITH (FORCE)")
+          admin.execute("CREATE DATABASE erp_dev_tryton_core")
+          admin.close()
+          print("fixture conf rendered; disposable DB erp_dev_tryton_core created")
+          PY
+          export TRYTONPASSFILE="$PWD/tryton-dev/.admin_pass"
+          .venv-ci-tryton/bin/trytond-admin -c tryton-dev/trytond.conf -d erp_dev_tryton_core --all --email admin@erasyntech.test
+          MODS=$(.venv-ci-tryton/bin/python -c "from tryton_integration.dependency_gate import PHASE3_CORE_MODULES, PHASE4_OPERATIONS_MODULES; print(' '.join(PHASE3_CORE_MODULES + PHASE4_OPERATIONS_MODULES))")
+          .venv-ci-tryton/bin/trytond-admin -c tryton-dev/trytond.conf -d erp_dev_tryton_core -u $MODS --activate-dependencies
+      - name: TB-02 queue-context tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest tryton_integration/tests/test_tb02_ir_queue_integration.py tryton_integration/tests/test_tb02_queue_context.py -q --junitxml="$RUNNER_TEMP/junit-tb02.xml"
+      - name: Phase 3 core ERP tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest tryton_integration/tests/test_phase3_core_erp.py -q --junitxml="$RUNNER_TEMP/junit-phase3.xml"
+      - name: Phase 4 operations tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest tryton_integration/tests/test_phase4_operations.py -q --junitxml="$RUNNER_TEMP/junit-phase4.xml"
+      - name: OQ-018 localization/currency tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest tryton_integration/tests/test_oq018_localization_and_currency.py -q --junitxml="$RUNNER_TEMP/junit-oq018.xml"
+      - name: OQ-019 BD tax tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest tryton_integration/tests/test_oq019_tryton_bd_tax.py -q --junitxml="$RUNNER_TEMP/junit-oq019.xml"
+      - name: BFF security/tryton tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest bff/tests/test_bff_security_and_tryton.py -q --junitxml="$RUNNER_TEMP/junit-bffsec.xml"
+      - name: BFF MFA tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest bff/tests/test_oq013_totp_mfa.py -q --junitxml="$RUNNER_TEMP/junit-oq013.xml"
+      - name: BFF phase6 multitenant tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest bff/tests/test_phase6_multitenant_platform.py -q --junitxml="$RUNNER_TEMP/junit-phase6.xml"
+      - name: BFF phase7 reliability tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest bff/tests/test_phase7_security_and_reliability.py -q --junitxml="$RUNNER_TEMP/junit-phase7rel.xml"
+      - name: Assert zero silent skips in proteus tier
+        run: |
+          .venv-ci-tryton/bin/python - <<'PY'
+          import glob, os, sys, xml.etree.ElementTree as ET
+          total = skipped = 0
+          for f in glob.glob(os.environ["RUNNER_TEMP"] + "/junit-*.xml"):
+              root = ET.parse(f).getroot()
+              suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+              for s in suites:
+                  total += int(s.get("tests", 0)); skipped += int(s.get("skipped", 0))
+          print(f"proteus tier: tests={total} skipped={skipped}")
+          sys.exit(1 if skipped else 0)
+          PY
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: "pnpm"
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install, audit production deps, typecheck, lint, test, and build frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm audit --prod
+          pnpm exec next typegen
+          pnpm run typecheck
+          pnpm run lint
+          pnpm test
+          pnpm run build

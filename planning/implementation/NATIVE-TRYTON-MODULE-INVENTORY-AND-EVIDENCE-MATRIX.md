@@ -1,0 +1,106 @@
+# Erasyntech ERP — Native Tryton Module Inventory & Evidence Matrix
+
+**Document Status:** Planning Deliverable — Phase 6 Pre-Milestone D  
+**Date:** 2026-12-04  
+**Version Baseline:** **Provisional** (`OQ-007` is OPEN; Tryton 8.0 LTS is recommended in `MASTER-PROJECT-OWNER-DECISION-PACKAGE.md`, while earlier repository research inspected Tryton 8.2.4 / 8.2 docs. No production Tryton version is approved yet.)  
+**GAP-001 Status:** **`BLOCKED_BY_MISSING_EVIDENCE`** — Exact `tryton.cfg` `[tryton] depends` graphs must be extracted programmatically from the pinned Tryton release packages after `OQ-007` approval.
+
+---
+
+## 1. Evidence Rules & Audit Warnings
+
+1. **No Invented Dependencies:** Every module name and dependency listed below is sourced from official Tryton documentation (`docs.tryton.org`), PyPI package metadata (`trytond_*`), and verified repository records (`MOD-ID-TRYTON-MAPPING.md`, `TRYTON-CAPABILITY-RESEARCH.md`).
+2. **Contradictions Flagged in Existing Repo (`TRYTON-DEPENDS-EVIDENCE-LOG.md`):**
+   - `TRYTON-DEPENDS-EVIDENCE-LOG.md` contains `commit SHA pending` entries and **impossible circular dependency claims** (`product` → `stock` vs `stock` → `product`; `currency` → `company` vs `company` → `currency`; `timesheet` → `project` vs `project` → `timesheet`).
+   - Those circular edges **must not** be used for activation ordering.
+3. **`GAP-009` (`stock_account`):** Confirmed **absent** in Tryton. Tryton uses the `account_stock` module family (`account_stock_continental`, `account_stock_anglo_saxon`, `account_stock_landed_cost`, etc.).
+4. **Excluded / Blocked Capabilities:**
+   - **MOD-09 (Payroll):** `BLOCKED` (`hr_payroll` confirmed absent in Tryton core/addons).
+   - **Healthcare Industry Capabilities:** `RESEARCH_ONLY / BLOCKED` (outside `MOD-01..MOD-20`).
+
+---
+
+## 2. Native Tryton Module Inventory by Business Domain
+
+> **Legend — Verification Status:**  
+> - `Verified (Docs/Pkg - Provisional)`: Official Tryton module existence and functional scope verified in `docs.tryton.org` / `TRYTON-CAPABILITY-RESEARCH.md`; exact `tryton.cfg` for the approved `OQ-007` release still pending.  
+> - `Inferred (Docs Only)`: Documented in official Tryton docs, but no `tryton.cfg` / `depends` inspection performed yet.  
+> - `No Native Module (Custom SaaS)`: No standalone Tryton ERP module; uses base framework (`ir`/`res`) or requires Custom SaaS implementation.  
+> - `BLOCKED`: Explicitly prohibited by governance.
+
+### 2.1 Foundation & Master Data
+
+| MOD-ID | Business Name | Official Tryton Technical Name | Official Source Repo / Package | Release / Tag | Declared / Direct Dependencies (Provisional) | Transitive Dependencies (Provisional) | Functionality | Integration Points | Required Configuration | Test Requirements | Verification Status | Evidence References |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **MOD-18** | User, Role & Permission Management (Base) | `ir`, `res` | `trytond` core (`trytond/ir`, `trytond/res`) | Provisional (8.0 LTS / 8.2) | *(none — built-in core)* | *(none)* | Models, views, actions, wizards, reports, cron, queue, triggers, `res.user`, `res.group`, 5-level AC | All modules; backend auth adapter | Admin user, groups, record rules, company access | Unit & AC boundary tests (`ir.model.access`, `ir.rule`) | `Verified (Framework - Provisional)` | `TRYTON-CAPABILITY-RESEARCH.md` §3, §4.9; `MOD-ID-TRYTON-MAPPING.md` §3.1 |
+| **MOD-18** *(ext)* | Time-Bounded User Roles *(optional)* | `user_role` | `trytond_user_role` | Provisional (8.0 / 8.2) | `ir`, `res` | *(none)* | Role-based group assignment with time bounds; overrides direct groups | Backend RBAC sync | Role definitions mapped to Erasyntech tenant roles | Role assignment, expiry, override tests | `Verified (Docs - Provisional)` | `TRYTON-CAPABILITY-RESEARCH.md` §4.9 (`docs.tryton.org/8.2/modules-user-role/`) |
+| *(Found.)* | Country & Subdivisions | `country` | `trytond_country` | Provisional (8.0 / 8.2) | `ir`, `res` | *(none)* | ISO 3166 countries, subdivisions, postal codes | `party`, addresses, tax rules | Load ISO country/subdivision XML data | Country/subdivision lookup tests | `Verified (Docs - Provisional)` | `docs.tryton.org/8.0/modules/country/`; `TRYTON-CAPABILITY-RESEARCH.md` §4.8 |
+| *(Found.)* | Currency & Exchange Rates | `currency` | `trytond_currency` | Provisional (8.0 / 8.2) | `ir`, `res` | *(none)* | Currencies, exchange rates, scheduled rate updates, `Monetary` field | `company`, `account`, `sale`, `purchase` | Base currencies, rate update schedule | Conversion precision & rate-date tests | `Verified (Docs - Provisional)` | `docs.tryton.org/8.0/modules/currency/`; `TRYTON-CAPABILITY-RESEARCH.md` §4.8 |
+| *(Found.)* | Party & Addresses | `party` | `trytond_party` | Provisional (8.0 / 8.2) | `ir`, `res`, `country` *(verify `extras_depend`)* | `country` | Organizations, individuals, addresses, contact mechanisms, identifiers/VAT | `company`, `sale`, `purchase`, `account`, `stock` | Party sequences, identifier types, categories | CRUD, address validation, VAT identifier tests | `Verified (Docs - Provisional)` | `docs.tryton.org/8.0/modules/party/`; `MOD-ID-TRYTON-MAPPING.md` |
+| *(Found.)* | Company & Employees | `company` | `trytond_company` | Provisional (8.0 / 8.2) | `ir`, `res`, `currency`, `party` | `country` | `company.company`, `company.employee`, user-company context, company currency | All multi-company-aware modules | Company record, currency, timezone, user-company assignment | Multi-company isolation & context switch tests | `Verified (Docs - Provisional)` | `docs.tryton.org/8.0/modules/company/`; `TRYTON-CAPABILITY-RESEARCH.md` §4.2, §6 |
+| **MOD-05** | Product & Service Management | `product` | `trytond_product` | Provisional (8.0 / 8.2) | `ir`, `res`, `company`, `currency`, `party`, `uom` *(verify exact 8.0 `tryton.cfg`)* | `country` | Product templates, variants, categories, UOM (`uom` module), list/cost prices | `sale`, `purchase`, `stock`, `account_invoice`, `production` | Product categories, UOMs, default price/cost policies | Template/variant creation, UOM conversion tests | `Verified (Docs - Provisional)` | `docs.tryton.org/8.0/modules/product/`; `MOD-ID-TRYTON-MAPPING.md` §3.1 |
+
+### 2.2 Accounting & Finance (`MOD-01`, `MOD-10`)
+
+| MOD-ID | Business Name | Official Tryton Technical Name | Official Source Repo / Package | Release / Tag | Declared / Direct Dependencies (Provisional) | Transitive Dependencies (Provisional) | Functionality | Integration Points | Required Configuration | Test Requirements | Verification Status | Evidence References |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **MOD-01** | Accounting Core | `account` | `trytond_account` | Provisional (8.0 / 8.2) | `ir`, `res`, `company`, `currency`, `party` | `country` | Double-entry accounting, CoA templates, fiscal years, periods, journals, moves, taxes, reconciliation, GL, aged balances | `account_invoice`, `account_payment`, `sale`, `purchase`, `account_stock*` | Chart of accounts, fiscal year, periods, journals, tax rules | Journal entry balance, period close, reconciliation tests | `Verified (Docs - Provisional)` | `docs.tryton.org/8.0/modules/account/`; `TRYTON-CAPABILITY-RESEARCH.md` §4.1 |
+| **MOD-01** | Invoicing | `account_invoice` | `trytond_account_invoice` | Provisional (8.0 / 8.2) | `account`, `company`, `currency`, `party`, `product` | `country`, `uom` | Customer & supplier invoices, credit notes, payment terms, invoice sequences | `sale`, `purchase`, `account_payment`, `account_invoice_stock` | Payment terms, invoice journals, fiscal-year sequences | Invoice post/cancel/credit-note & accounting move tests | `Verified (Docs - Provisional)` | `docs.tryton.org/8.0/modules/account_invoice/` |
+| **MOD-01** | Payments | `account_payment` | `trytond_account_payment` | Provisional (8.0 / 8.2) | `account`, `company`, `currency`, `party` | `country` | Receivable/payable payments, payment journals/groups, payment orders | `account_invoice`, `bank`, `account_payment_clearing` | Payment journals, clearing accounts | Payment lifecycle, partial/full settlement tests | `Verified (Docs - Provisional)` | `docs.tryton.org/8.0/modules/account_payment/` |
+| **MOD-01** | Banking | `bank` | `trytond_bank` | Provisional (8.0 / 8.2) | `party`, `currency` *(verify exact `tryton.cfg`)* | `country` | Banks, bank accounts, BIC/IBAN | `account_payment`, `account_statement` | Bank & company bank account records | Bank account validation & linkage tests | `Verified (Docs - Provisional)` | `docs.tryton.org/8.0/modules/bank/` |
+| **MOD-01** *(opt)* | Bank Statements | `account_statement` | `trytond_account_statement` | Provisional (8.0 / 8.2) | `account`, `account_invoice`, `bank`, `company`, `currency`, `party` *(verify)* | `product`, `uom`, `country` | Bank statements, cash daybooks, CSV import, reconciliation | `account`, `bank` | Statement journals | Statement import & line reconciliation tests | `Verified (Docs - Provisional)` | `TRYTON-CAPABILITY-RESEARCH.md` §4.1 |
+| **MOD-01** *(opt)* | Analytic Accounting | `analytic_account` (+ `analytic_invoice`, `analytic_sale`, `analytic_purchase`) | `trytond_analytic_account` | Provisional (8.0 / 8.2) | `account`, `company`, `currency`, `party` *(verify)* | `country` | Cost centers / analytic accounts, distribution rules | `account`, `account_invoice`, `sale`, `purchase` | Analytic roots and accounts | Analytic line generation on move/invoice tests | `Inferred (Docs Only)` | `TRYTON-CAPABILITY-RESEARCH.md` §4.1 |
+| **MOD-10** | Asset Management | `account_asset` | `trytond_account_asset` | Provisional (8.0 / 8.2) | `account`, `account_invoice`, `account_product`, `company`, `currency`, `product` *(verify)* | `party`, `uom`, `country` | Fixed assets, depreciation lines, automated depreciation moves | `account`, `account_invoice`, `product` | Asset product categories, depreciation accounts | Asset capitalization & depreciation move tests | `Verified (Add-on Existence - Provisional)` | `docs.tryton.org/8.0/modules/account_asset/`; `MOD-ID-TRYTON-MAPPING.md` §3.3 |
+
+### 2.3 Sales & CRM (`MOD-02`, `MOD-06`)
+
+| MOD-ID | Business Name | Official Tryton Technical Name | Official Source Repo / Package | Release / Tag | Declared / Direct Dependencies (Provisional) | Transitive Dependencies (Provisional) | Functionality | Integration Points | Required Configuration | Test Requirements | Verification Status | Evidence References |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **MOD-02** | Sales Management | `sale` | `trytond_sale` | Provisional (8.0 / 8.2) | `account`, `account_invoice`, `company`, `currency`, `party`, `product`, `stock` *(verify `sale_stock` split vs `sale`)* | `uom`, `country` | Quotations, sale orders (`draft` → `quotation` → `confirmed` → `processing` → `done`), invoicing, shipments, returns | `party`, `product`, `stock`, `account_invoice` | Sale sequences, warehouse, invoice/shipment methods | Order-to-cash workflow, exception handling, returns tests | `Verified (Docs - Provisional)` | `docs.tryton.org/projects/modules-sale/en/8.0/`; `MOD-ID-TRYTON-MAPPING.md` |
+| **MOD-02** *(opt)* | Sales Sub-modules | `sale_price_list`, `sale_discount`, `sale_credit_limit`, `sale_invoice_grouping` | `trytond_sale_*` | Provisional (8.0 / 8.2) | `sale` (+ `product_price_list` / `account_credit_limit`) | `sale` transitive tree | Customer price lists, line discounts, credit limits, grouped invoicing | `sale`, `party`, `account` | Price lists, party credit limits | Pricing calculation & credit-limit block tests | `Inferred (Docs Only)` | `TRYTON-CAPABILITY-RESEARCH.md` §4.4 |
+| **MOD-06** | CRM *(Basic)* | `sale`, `party` *(shared; `sale_opportunity` confirmed absent/unverified in 8.2.4)* | `trytond_sale`, `trytond_party` | Provisional (8.0 / 8.2) | Same as `sale` & `party` | Same as `sale` & `party` | Customer directory, contacts, quotations; **pipeline/lead management is Custom SaaS** | `MOD-02` | Party categories, sale sequences | Customer & quotation lookup tests | `Inferred` | `MOD-ID-TRYTON-MAPPING.md` §3.3 |
+
+### 2.4 Purchase & Procurement (`MOD-03`)
+
+| MOD-ID | Business Name | Official Tryton Technical Name | Official Source Repo / Package | Release / Tag | Declared / Direct Dependencies (Provisional) | Transitive Dependencies (Provisional) | Functionality | Integration Points | Required Configuration | Test Requirements | Verification Status | Evidence References |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **MOD-03** | Purchase & Procurement | `purchase` | `trytond_purchase` | Provisional (8.0 / 8.2) | `account`, `account_invoice`, `company`, `currency`, `party`, `product`, `stock` *(verify)* | `uom`, `country` | Purchase orders (`draft` → `quotation` → `confirmed` → `processing` → `done`), supplier shipments, supplier invoices, returns | `party`, `product`, `stock`, `account_invoice` | Purchase sequences, product suppliers, warehouse | Purchase-to-stock workflow, receipt & invoice matching tests | `Verified (Docs - Provisional)` | `docs.tryton.org/projects/modules-purchase/en/8.0/`; `MOD-ID-TRYTON-MAPPING.md` |
+| **MOD-03** *(opt)* | Purchase Requests & Quotations | `purchase_request`, `purchase_request_quotation` | `trytond_purchase_request*` | Provisional (8.0 / 8.2) | `purchase`, `stock_supply` *(verify)* | `purchase` transitive tree | Internal purchase requests, supplier RFQ comparison | `purchase`, `stock` | Supply rules, request sequences | Request-to-PO conversion & RFQ selection tests | `Inferred (Docs Only)` | `docs.tryton.org/projects/modules-purchase-request/en/8.0/` |
+
+### 2.5 Inventory & Logistics (`MOD-04`)
+
+| MOD-ID | Business Name | Official Tryton Technical Name | Official Source Repo / Package | Release / Tag | Declared / Direct Dependencies (Provisional) | Transitive Dependencies (Provisional) | Functionality | Integration Points | Required Configuration | Test Requirements | Verification Status | Evidence References |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **MOD-04** | Inventory & Warehouse | `stock` | `trytond_stock` | Provisional (8.0 / 8.2) | `company`, `currency`, `party`, `product`, `uom` *(verify)* | `country` | Warehouses, locations, stock moves, shipments (in/out/internal), inventory counts/adjustments, cost price | `product`, `sale`, `purchase`, `production`, `account_stock*` | Warehouses, storage/input/output/lost-and-found locations, sequences | Stock move state transitions, assignment, inventory adjustment tests | `Verified (Docs - Provisional)` | `docs.tryton.org/projects/modules-stock/en/8.0/` |
+| **MOD-04** *(ext)* | Stock Lots & Traceability | `stock_lot` | `trytond_stock_lot` | Provisional (8.0 / 8.2) | `stock`, `product` | `company`, `currency`, `party`, `uom`, `country` | Lot/batch tracking on moves and inventories | `stock`, `product` | Lot sequences, product lot-required flags | Lot assignment & traceability tests | `Verified (Docs - Provisional)` | `docs.tryton.org/projects/modules-stock-lot/en/8.0/` |
+| **MOD-04** *(ext)* | Stock Accounting Valuation | `account_stock_continental` / `account_stock_anglo_saxon` *(NOT `stock_account`)* | `trytond_account_stock_*` | Provisional (8.0 / 8.2) | `account`, `stock`, `account_product` *(verify)* | `company`, `currency`, `party`, `product`, `uom`, `country` | Real-time/periodic stock accounting valuation moves | `stock`, `account` | Stock valuation accounts on product categories | Stock move → accounting move balancing tests | `Inferred (Docs Only)` | `docs.tryton.org/projects/modules-account-stock-continental/en/8.0/`; `GAP-009` |
+| **MOD-04** *(opt)* | Stock Forecasting & Supply | `stock_forecast`, `stock_supply` | `trytond_stock_forecast`, `trytond_stock_supply` | Provisional (8.0 / 8.2) | `stock`, `product` (+ `purchase` for supply) | `stock` transitive tree | Demand forecasting, order-point replenishment | `stock`, `purchase` | Order points, forecast periods | Replenishment calculation tests | `Inferred (Docs Only)` | `TRYTON-CAPABILITY-RESEARCH.md` §4.3 |
+
+### 2.6 Manufacturing (`MOD-13`)
+
+| MOD-ID | Business Name | Official Tryton Technical Name | Official Source Repo / Package | Release / Tag | Declared / Direct Dependencies (Provisional) | Transitive Dependencies (Provisional) | Functionality | Integration Points | Required Configuration | Test Requirements | Verification Status | Evidence References |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **MOD-13** | Production Core | `production` | `trytond_production` | Provisional (8.0 / 8.2) | `company`, `product`, `stock` *(verify)* | `currency`, `party`, `uom`, `country` | Bills of Material (BOM), production orders, input consumption, output moves, cost allocation | `product`, `stock` | Production location on warehouse, BOMs, sequences | BOM explosion, consumption, finished-goods stock move tests | `Verified (Docs - Provisional)` | `docs.tryton.org/projects/modules-production/en/8.0/` |
+| **MOD-13** *(ext)* | Routing, Work Orders & Timesheets | `production_routing`, `production_work`, `production_work_timesheet` | `trytond_production_*` | Provisional (8.0 / 8.2) | `production`, `timesheet` (for `production_work_timesheet`) | `production` + `timesheet` trees | Operations, routings, work centers, work orders, labor cost via timesheets | `production`, `timesheet` | Work centers, operations, routings | Work order lifecycle & labor cost rollup tests | `Inferred (Docs Only)` | `docs.tryton.org/projects/modules-production-work/en/8.0/` |
+
+### 2.7 Project, Service & Attendance (`MOD-11`, `MOD-12`, `MOD-08`)
+
+| MOD-ID | Business Name | Official Tryton Technical Name | Official Source Repo / Package | Release / Tag | Declared / Direct Dependencies (Provisional) | Transitive Dependencies (Provisional) | Functionality | Integration Points | Required Configuration | Test Requirements | Verification Status | Evidence References |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| **MOD-11** | Project & Task Management | `project` | `trytond_project` | Provisional (8.0 / 8.2) | `company`, `party`, `timesheet` *(verify `timesheet` vs `project_timesheet`)* | `country`, `currency` | Projects, tasks, work effort, work status | `company`, `party`, `timesheet` | Work types, project sequences | Project/task hierarchy & status tests | `Verified (Docs - Provisional)` | `docs.tryton.org/projects/modules-project/en/8.0/` |
+| **MOD-11** *(ext)* | Project Costing, Revenue & Invoicing | `project_revenue`, `project_invoice`, `project_plan` | `trytond_project_*` | Provisional (8.0 / 8.2) | `project`, `timesheet_cost`, `account_invoice` *(verify)* | `project` + `account_invoice` trees | Project cost/revenue tracking, time-and-materials / fixed-price invoicing | `project`, `account_invoice`, `timesheet` | Invoice methods on project works | Project invoice generation & profitability tests | `Inferred (Docs Only)` | `TRYTON-CAPABILITY-RESEARCH.md` §4.7 |
+| **MOD-12** | Timesheet Management | `timesheet` | `trytond_timesheet` | Provisional (8.0 / 8.2) | `company`, `ir`, `res` *(verify; does NOT depend on `project`)* | `party`, `currency`, `country` | Timesheet works, timesheet lines, employee time tracking | `company`, `project`, `production_work_timesheet` | Employee records, timesheet works | Timesheet line entry & employee scoping tests | `Verified (Docs - Provisional)` | `docs.tryton.org/projects/modules-timesheet/en/8.0/` |
+| **MOD-08** | Employee Attendance & Leave | `attendance` *(Leave = Custom SaaS)* | `trytond_attendance` | Provisional (8.0 / 8.2) | `company`, `ir`, `res` *(verify)* | `party`, `currency`, `country` | Arrive/leave attendance records, attendance periods & sheets | `company` (`company.employee`) | Attendance periods | Attendance sheet calculation tests | `Inferred (Docs Only)` | `docs.tryton.org/projects/modules-attendance/en/8.0/`; `MOD-ID-TRYTON-MAPPING.md` §3.2 |
+
+### 2.8 Canonical MOD-IDs Without Native Tryton Module Equivalent or Blocked
+
+| MOD-ID | Business Name | Tryton Mapping Status | Rationale / Required Approach |
+|---|---|---|---|
+| **MOD-07** | Human Resources (HR) | `No Mapping (Custom SaaS)` | No official HR suite in Tryton core/addons; only `company.employee`, `attendance`, `timesheet` exist. |
+| **MOD-09** | Payroll | **`BLOCKED`** | `hr_payroll` confirmed absent; explicitly excluded by governance. |
+| **MOD-14** | Quality Management | `No Mapping (Custom SaaS)` | No verified Tryton QM module (`production_quality` unverified). |
+| **MOD-15** | Document Management | `No Mapping (Custom SaaS)` | Only base `ir.attachment`; full DMS is Custom SaaS. |
+| **MOD-16** | Reporting & Analytics | `Framework Only (Custom SaaS UI)` | Uses Tryton `ir.action.report` / Relatorio / Genshi + Custom Website dashboards. |
+| **MOD-17** | Notifications & Communication | `No Mapping (Custom SaaS)` | Uses Tryton `bus` / `ir.message` / email infra + Custom SaaS notification center. |
+| **MOD-19** | Workflow & Approval Management | `Framework Only (Custom SaaS)` | Uses Tryton `ir.trigger` / buttons + Custom SaaS approval routing (`GAP-003`). |
+| **MOD-20** | Import, Export & Data Management | `Framework Only (Custom SaaS UI)` | Uses Tryton `import_data` / `export_data` + Custom SaaS import/export wizard. |

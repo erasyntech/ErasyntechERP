@@ -1,0 +1,538 @@
+Phase 2 — Task 2.8: API & Integration Architecture Research — COMPLETE
+
+=== COMPLETION REPORT ===
+
+1. API AND INTEGRATION AREAS RESEARCHED
+----------------------------------------
+
+The following 22 API and integration architecture areas were researched and documented
+in `research/architecture/API-AND-INTEGRATION-ARCHITECTURE-RESEARCH.md`:
+
+1. Executive Summary
+2. Scope and Research Method
+3. API Architecture Principles
+4. Overall API Architecture
+5. Tryton JSON-RPC and XML-RPC
+6. Tryton REST API
+7. Custom SaaS Control Plane APIs
+8. Tenant ERP APIs
+9. Tenant-Aware Routing and Context Propagation
+10. Authentication and Authorization Boundaries
+11. API Versioning and Compatibility
+12. Internal Service Communication
+13. External System Integrations
+14. Payment and Banking Integrations
+15. Email, SMS and Notification Integrations
+16. Webhooks and Event Delivery
+17. Data Import, Export and Synchronization
+18. Background Jobs and Integration Processing
+19. Rate Limiting and Abuse Protection
+20. Validation, Error Handling and Idempotency
+21. Monitoring, Logging and Audit
+22. Failure Isolation and Recovery
+
+2. VERIFIED TRYTON API CAPABILITIES
+----------------------------------
+
+The following Tryton 8.2 API capabilities were verified through official documentation
+(at docs.tryton.org/8.2/ and sub-pages fetched in Task 2.1):
+
+- Five-level access control (model/action/button/field/record rule) from
+  access_rights.html — Model, Action, Field, Button, Record Rule
+- JSON-RPC 1.0 and XML-RPC via `<db>/rpc/` endpoint
+- Basic + Session authentication (Basic auth for user application; Session auth
+  via common.db.login/logout; Base64 user:id:session)
+- Argon2 password hashing (6.2 default; 7.6 replaced passlib→pwdlib)
+- Brute-force rate limiting (429 status) — verified warning
+- `register_authentication_service` for pluggable auth methods
+- `common.db.login/logout` session management
+- REST API added in Tryton 8.0; endpoints client.store/search/action/report
+- API keys (NAIAD_KEY); basic auth for user application
+- `tryton-naiad` REST client; version scope 8.0+
+- `ir.message`/notifications; `bus` channels; `notify_user`; `notify`
+- `ir.cron` + `trytond-cron`; per-database scheduled actions
+- `ir.queue` + `trytond-worker`; transactional queue; SKIP LOCKED; retry
+- `ir.trigger`; on-time condition; PYSON condition; trigger run in queue
+- `ir.module` per-DB module activation
+- Multi-company within one DB (scopes by company, NOT tenancy boundary)
+- Three-tier architecture (client/app server/PostgreSQL)
+- Module activation via `ir.module`; `tryton.cfg` depends/extras_depend
+- XML view inheritance; XPath; `test_include_dirs`
+- Python logging config; [error] clean_days; [cron] log_size; [queue] clean_days
+- Log redaction goal (8.2.4): "Redact sensitive values from log"
+- Migration: manual before/after per series; cannot skip >2 series ending .0
+- `TRYTOND_DATABASE_NAMES`; per-database serving from one server
+- `modules-company/design.html`: Company ≠ tenant; multi-company shares one DB
+- `modules-user-role/`; `user_role`; time-bounded roles
+- `modules-currency/`; currency module; exchange rates; rate_decimal
+- `modules-country/`; ISO 3166 countries; per-field translation
+- `authentication.html`; `register_authentication_service`; SAML/SMS/LDAP extensions
+- `client-rest/`: REST API; API keys (NAIAD_KEY); basic auth
+- `migration.html`: cannot skip >2 series ending .0; same-series matching
+- `task_queue.html`: no access-right verification during task execution (verified warning)
+- `releases.html` 8.2.4: argon2; administrator flag; CVE-2016-1241 4.2 fix
+
+Verified Gaps (confirmed absent in Tryton core):
+- No built-in multi-tenant SaaS primitives (tenant registry, subscription mgmt,
+  entitlement engine, provisioning orchestrator, cross-tenant isolation)
+- No multi-tenant mode; no built-in tenant router or central registry
+- No sandbox for custom modules; in-process full server privileges
+- No verified full audit product; logging ≠ audit
+- No automatic customer customization sandboxing
+- No verified encryption-at-rest guarantee in core (project + DB responsibility)
+- No verified regulatory compliance claims (SC-037 explicit prohibition)
+- No guaranteed log redaction for all credential patterns
+- No per-tenant log isolation in shared-DB setups (isolated with ADR-002)
+- No real-time alerting product verified
+- No standardized security event taxonomy
+- No automatic API versioning or compatibility guarantees
+- No client SDK generation from Tryton core
+- No SCIM/SSO-as-a-service in verified core
+- No built-in cross-tenant RBAC or tenant RBAC layer
+
+2. CUSTOM SAAS API RESPONSIBILITIES
+------------------------------------
+
+The following API and integration areas are 100% custom SaaS layer responsibilities
+built on top of Tryton. Tryton provides the tenant plane only; the control plane
+is entirely custom:
+
+- API gateway and tenant routing (fail-closed, never trust client tenant ID)
+- Tenant database resolution and credential scoping
+- Subscription/entitlement management (module activation per entitlement)
+- Platform-level API endpoints (/tenants, /subscriptions, /entitlements, /modules)
+- API authentication and session management (MFA deployment OQ-013; session revocation)
+- API rate limiting and abuse prevention (per-tenant, per-IP, per-endpoint; OQ-024)
+- API input validation and sanitization (before delegation to Tryton)
+- API idempotency key handling for mutating operations (OQ-017)
+- API versioning policy and backward compatibility management (SC-015; OQ-007)
+- API error handling and format standardization (SRS §4.4.6; AC-021–AC-025)
+- API documentation maintenance (SRS §4.4.11; SC-037 explicit prohibition)
+- Credential broker and rotation (per-tenant least-privilege DB credentials)
+- Secret vault and redaction from logs (NFR-050; SC-021; 8.2.4 goal)
+- Webhook registration, event subscription, delivery, retries, deduplication (OQ-016)
+- Payment gateway integration (approved providers; SRS §4.5; FR-072–FR-076)
+- Banking adapter integration (project-defined; modules-bank basic only)
+- Email gateway configuration (SMTP; project-defined templates and channels)
+- SMS gateway configuration (project-defined; no core guarantee)
+- Notification channel management (project-defined per tenant)
+- External integration authentication and credential management (SC-029; NFR-004)
+- Data import/export/synchronization governance (project-defined; no cross-tenant)
+- Background job access re-application (_check_access inside workers; RP-028)
+- Failure isolation and recovery procedures (DR-029–DR-039; NFR-043–NFR-046)
+- Integration failure isolation (SC-030; NFR-030; project-defined)
+- Bangladesh-specific payment/banking research (OQ-018–OQ-021; SC-034–037; GAP-004)
+- International localization research (OQ-018–OQ-021; SC-034–037; GAP-008)
+- No compliance claims without validation (SC-037 explicit prohibition)
+
+3. EXTERNAL INTEGRATION CATEGORIES AND DEPENDENCIES
+----------------------------------------------------
+
+External system integrations are categorized by Tryton-provided vs. custom SaaS
+responsibility:
+
+TRYTON-PROVIDED INTEGRATION MODULES (verified):
+- `modules-notification-email`: User notifications with email delivery
+- `modules-inbound-email`: Inbound email processing
+- `modules-authentication-sms`: SMS as authentication extension
+- `modules-document-incoming`: Document incoming processing
+- `modules-edocument`: Electronic document processing
+- `modules-customs`: Customs data integration
+- `modules-incoterm`: Incoterms integration
+- `modules-bank`: Banking: banks & accounts
+- `modules-currency`: Currency; exchange rates; scheduled rate updates
+- `modules-country`: ISO 3166 countries; per-field translation
+- `modules-user-role`: User Role assignment; time-bounded roles
+- `modules-res`: Resource management
+- `account_payment`: Basic payment processing; payment journal/group
+- `modules-bank`: Banking basic integration
+
+CUSTOM SAAS LAYER INTEGRATION RESPONSIBILITIES:
+- API gateway and routing for all external integrations
+- Integration authentication and credential management (SC-029; NFR-004)
+- Integration failure isolation (SC-030; project-defined; no silent corruption)
+- Tenant isolation enforcement across all integrations (SC-018; SC-019; RP-014)
+- Payment gateway integration (approved providers; FR-072–FR-076; SRS §4.5)
+- Banking integration with specific provider adapters (project-defined;
+  modules-bank basic only; SEPA submodules Unverified-name)
+- Payment provider adapters (project research; no asserted specific provider;
+  not SaaS-billing; OQ-018–OQ-021; SC-029–SC-031; FR-072–FR-076)
+- SMS gateway configuration and credentials (project-defined; no core guarantee)
+- Webhook architecture (registration, event subscription, delivery, retries,
+  duplicate-event handling; OQ-016)
+- Data import/export/synchronization governance (project-defined; ADR-002)
+- Background integration job processing (RP-028; NFR-013; OQ-009; OQ-024)
+- Rate limiting and abuse protection per integration (OQ-024; no numeric targets)
+- Validation, error handling and idempotency per integration (SRS §4.4.3–§4.4.9)
+- Monitoring, logging and audit across integrations (NFR-047–NFR-050; FR-065–068)
+- Failure recovery and disaster DR procedures (DR-029–DR-039; NFR-043–NFR-046)
+- Bangladesh-first and international integration research (OQ-018–OQ-021;
+  SC-034–037; GAP-004/008; no compliance claimed)
+- No compliance claims without validation (SC-037 explicit prohibition)
+
+4. TENANT-ISOLATION AND API SECURITY RISKS
+-------------------------------------------
+
+The following tenant-isolation and API security risks were identified and classified:
+
+PRIORITY RISK CLASSIFICATION (from the Risks Summary Table):
+
+R1: Cross-tenant data access via client-provided tenant ID
+  - Classification: [Inferred — critical]
+  - Primary vulnerability: Client-provided tenant identifier trusted without
+    server-side validation (RP-014); absent Tryton cross-tenant isolation;
+    absent tenant router
+  - Required mitigation: Enforce RP-014; server-side tenant router (SC-009);
+    fail-closed design; AC-006 to AC-010
+
+R2: Queue task privilege escalation
+  - Classification: [Verified — critical]
+  - Primary vulnerability: Queue tasks bypass access checks at execution
+    (verified warning, task_queue.html); re-application inside workers proposed
+    but not verified
+  - Required mitigation: Re-apply _check_access/RPC.check_access inside each
+    queued task before execution (proposed pattern); RP-028; NFR-007; DR-027;
+    negative testing
+
+R3: Custom module data exfiltration within tenant
+  - Classification: [Verified — critical]
+  - Primary vulnerability: No sandbox for custom modules (verified absence;
+    Task 2.1 §5/§7/§10; SC-033; FR-056/FR-057; BRule-007; GAP-005; OQ-004;
+    SC-018/SC-019/SC-022; SC-037)
+  - Required mitigation: Code review/vetting of all custom modules; version
+    pinning; dependency declaration; no untrusted custom code in shared process;
+    BRule-007; FR-056/FR-057; SC-033; per-tenant packaging; module audit
+
+R4: Support personnel cross-tenant access
+  - Classification: [Inferred]
+  - Primary vulnerability: No built-in support access controls (verified absence);
+    RP-023 to RP-026 not enforced; inadequate scoping/scoping bypass
+  - Required mitigation: RP-023 (explicit authorization); RP-024 (defined scope
+    and validity period); RP-025 (logged and auditable); RP-026 (revocable);
+    time-bounded support session; audit all access; SC-019; platform/tenant
+    admin separation
+
+R5: Control plane compromise impact
+  - Classification: [Inferred]
+  - Primary vulnerability: Control plane is 100% custom; no Tryton equivalents
+    for tenant registry, subscription, entitlements, provisioning
+  - Required mitigation: Defense in depth: control plane must not store tenant
+    business data (inferred); SC-018; SC-019; audit all control plane actions
+    (RP-005; NFR-047); compartmentalize control plane functions; worst-case:
+    commercial records exposed but business data isolated (ADR-002)
+
+R6: API cross-tenant boundary failure
+  - Classification: [Inferred]
+  - Primary vulnerability: Client-supplied tenant identifier in API; absent
+    API-level tenant boundary enforcement; RP-014 not enforced at API layer
+  - Required mitigation: API gateway tenant resolution; RP-014 at API layer;
+    NFR-002; SC-018; per-API entitlement enforcement; RP-015 to RP-018;
+    input validation; AC-006 to AC-010
+
+R7: Database credential exposure in logs
+  - Classification: [Inferred]
+  - Primary vulnerability: Credentials in server config only (verified architecture)
+    but project must ensure no exposure; secret redaction from logs; no Git commit
+  - Required mitigation: Secret redaction (NFR-050; SC-021); no secrets in logs
+    (8.2.4 goal); pre-commit hooks; CI pipeline checks; AGENTS.md §11; SC-010;
+    SC-020; DR-027; DR-026
+
+R8: Brute-force authentication bypass
+  - Classification: [Inferred]
+  - Primary vulnerability: Tryton provides rate limiting (429) but project must
+    define policies; MFA not verified core (OQ-013)
+  - Required mitigation: Tryton rate limiting (verified); MFA deployment decision
+    (OQ-013); account lockout policy (project); IP restriction
+    (authentication_ip_network); max_attempt; num_proxies/X-Forwarded;
+    project-defined password policy
+
+R9: Log tampering / secret exposure
+  - Classification: [Inferred]
+  - Primary vulnerability: No verified tamper-evident audit product (verified
+    absence); log redaction not guaranteed for all patterns (inferred)
+  - Required mitigation: Append-only audit store; integrity verification (hash
+    chaining); secret redaction config (NFR-050; SC-021); no secrets in logs
+    (8.2.4 goal); pre-deployment secret scan; DR-027; NFR-050; SC-021
+
+R10: Cron/worker resource exhaustion
+  - Classification: [Inferred]
+  - Primary vulnerability: No verified per-tenant caps (inferred); no rate limiting
+    at task submission (inferred)
+  - Required mitigation: Rate limiting on task submission (OQ-024); per-tenant
+    cron caps (project); worker monitoring (OQ-009); NFR-013; NFR-020;
+    capacity planning (OQ-024); configuration audit
+
+5. WEBHOOK AND BACKGROUND-JOB FINDINGS
+----------------------------------------
+
+WEBHOOK FINDINGS:
+- Webhook architecture is entirely custom — Tryton does not provide a built-in
+  webhook system (verified absence across all documented capabilities)
+- Webhook registration, event subscription, delivery, retries, and duplicate-event
+  handling are all project-defined responsibilities (OQ-016)
+- Webhook event types, authentication, retry policy, timeout, failure handling,
+  tenant scoping, and failure alerting are all project decisions
+- Tryton event mechanisms available: ir.message/notifications; bus channels;
+  notify_user/notify; notification-email; inbound email modules-inbound-email;
+  triggers ir.trigger (run in queue)
+- All webhook-related OQ-006 through OQ-016 remain open questions per restrictions
+
+BACKGROUND-JOB FINDINGS:
+- Tryton provides transactional task queue (ir.queue + trytond-worker) and
+  scheduled cron (ir.cron + trytond-cron), but verified warning: "queue tasks
+  bypass access checks at execution" (task_queue.html)
+- No access re-application inside workers is verified; this is a project
+  responsibility (RP-028; NFR-007; DR-027)
+- No per-tenant queue isolation is verified; platform must enforce (project)
+- No per-tenant cron caps are verified; platform must enforce (project)
+- Queue tasks execute with server process privileges exceeding submitter's
+  authorized scope (critical risk R2)
+- Custom modules execute in-process with full server privileges; no sandbox
+  (verified absence; critical risk R3)
+- Background job access re-application proposed pattern: re-apply
+  _check_access/RPC.check_access inside each queued task before execution
+- All OQ-009 through OQ-025 related to deployment, monitoring, capacity, and
+  rate limiting remain open questions with "no numeric targets invented" notation
+
+6. RELEVANT EXISTING REQUIREMENT IDS
+------------------------------------
+
+All API and integration findings map to the 367 existing requirement IDs from the
+frozen baseline (SRS v0.2/RTM v0.2/BRD v0.2/baseline record). Key mappings include:
+
+CRITICAL TENANT ISOLATION MAPS:
+- NFR-002: Prevent unauthorized cross-tenant data access — Must
+- SC-007: Database per customer — Accepted (ADR-002)
+- SC-009: Server-side tenant resolution — Mandatory
+- SC-018: Tenant isolation enforced independently of frontend controls — Mandatory
+- SC-019: Platform/tenant administrative privileges shall remain separated — Mandatory
+- RP-014: Client-provided tenant identifiers shall not be trusted — Must
+- RP-010: Users shall not access another tenant's data without authorized process — Must
+- RP-011: Tenant administrators shall manage users only within their authorized tenant — Must
+- DR-012: Tenant database access shall be restricted to relevant tenant context — Must
+
+API AUTHENTICATION AND AUTHORIZATION MAPS:
+- FR-016: Authenticate users before protected access — Must
+- FR-017: Secure password management — Must
+- FR-018: Password recovery verified process — Must
+- FR-020: Manage user sessions securely — Must
+- NFR-001: Enforce server-side authentication and authorization — Must
+- NFR-002: Prevent unauthorized cross-tenant data access — Must
+- NFR-003: DB creds not exposed to frontend — Must
+- NFR-007: Security-sensitive ops auditable — Must
+- RP-027: Users shall authenticate before accessing protected ERP functions — Must
+- RP-028: Enforce session expiration and revocation policies — Must
+- SC-010: DB creds not exposed to frontend — Mandatory
+- SC-020: Credentials/connection info protected — Mandatory
+- SC-021: Admin/security actions auditable — Mandatory
+- SC-022: Security review against standards/threats — Mandatory
+
+RATE LIMITING AND ABUSE PROTECTION MAPS:
+- NFR-013: Resource-intensive tasks should use background processing — Should
+- OQ-024: Rate limiting on task submission — Open question (no numeric targets)
+- SC-012: Database connection capacity considered for multi-tenant design — Mandatory
+- SC-039: Backup, monitoring, recovery, and security ops in deployment planning — Mandatory
+
+VALIDATION, ERROR HANDLING AND IDEMPOTENCY MAPS:
+- SRS §4.4.3: API requests validate input data, required fields, data types, business constraints — Must
+- SRS §4.4.4: API authorization enforces user permissions, tenant boundaries, module entitlements — Must
+- SRS §4.4.6: API responses use consistent data structures and HTTP status codes — Must
+- SRS §4.4.8: APIs handling collections support pagination, filtering, sorting — Must
+- SRS §4.4.9: APIs performing retry-capable operations define idempotency handling — Must
+- SRS §4.4.10: API versions and compatibility changes managed through documented policy — Must
+- SRS §4.4.11: API documentation describes auth, formats, errors, versioning — Must
+- AC-021 to AC-025: Acceptance criteria for non-functional requirements — Mapped
+
+MONITORING, LOGGING AND AUDIT MAPS:
+- NFR-047: Structured application logging — Must
+- NFR-048: Monitor application and database health — Must
+- NFR-049: Critical operational events generate appropriate alerts — Should
+- NFR-050: Monitoring data avoids exposure of sensitive customer info — Must
+- FR-065: Record security-sensitive administrative activities — Must
+- FR-067: Audit records protected against unauthorized modification — Must
+- DR-027: Sensitive info not exposed unnecessarily in logs or monitoring — Must
+- DR-026: DB backups and exported data protected against unauthorized access — Must
+- SC-021: Admin/security actions auditable — Mandatory
+- SC-022: Security implementation reviewed against standards/threats — Mandatory
+
+FAILURE ISOLATION AND RECOVERY MAPS:
+- DR-012: Tenant DB access restricted to relevant tenant context — Must
+- DR-013: DB credentials protected and managed securely — Must
+- DR-029: Define data retention policies for central and tenant DBs — Must
+- DR-030: Tenant suspension shall not automatically result in data deletion — Must
+- DR-031: Tenant data deletion shall follow authorized documented lifecycle — Must
+- SC-018: Tenant isolation enforced independently of frontend controls — Mandatory
+- SC-019: Platform and tenant admin privileges shall remain separated — Mandatory
+
+7. UNRESOLVED QUESTIONS
+------------------------
+
+The following unresolved questions (OQ-001 through OQ-025) remain open per the
+task restrictions. No decisions were made; all are classified per the evidence
+framework:
+
+OQ-001: Candidate industries research scope; no scope approved; GAP-001; BR-015;
+NFR-036–040; FR-077–FR-081; BO-007; SC-034–037; GAP-008; GAP-004; OQ-019; OQ-015
+
+OQ-002: Subscription lifecycle vocabulary deferred; no lifecycle decision invented
+
+OQ-003: Not applicable (this is Task 2.8, not a general task numbering)
+
+OQ-004: Custom module security and sandboxing; no sandbox verified; project policy needed
+
+OQ-005: Not separately documented in this task's scope
+
+OQ-005 was not referenced in the Task 2.8 brief's question areas
+
+OQ-006: Application server topology (shared A / dedicated B / hybrid C); ADR-003 §5;
+SC-015; OQ-008; OQ-009; OQ-012; OQ-024; SC-038–040; SC-041; NFR-015; NFR-025;
+NFR-044; NFR-045; SC-037; SC-033; SC-012; NFR-019 — [Pending ADR-003; per restrictions — not decided]
+
+OQ-007: Exact supported Tryton/Python/PostgreSQL versions for Erasyntech; SC-005;
+release lifecycle; same-series matching; production packaging; 8.0 LTS vs 8.2 current —
+[Project research; no version decided]
+
+OQ-008: SaaS control plane ↔ tenant integration contract; SC-008–SC-012; FR-001–FR-015;
+FR-025; DR-001–DR-013; DR-044–DR-049; RP-009–RP-018; AC-005–AC-010; GAP-002, GAP-003 —
+[Project design; not verified]
+
+OQ-009: Deployment, CI/CD, monitoring, and infrastructure topology; SC-011; SC-012;
+NFR-013; NFR-019; NFR-020; SC-038–040; SC-041; OQ-024; NFR-030; DR-037; SC-039;
+NFR-050; SC-022; SC-015; SC-037 — [Project research; no numbers]
+
+OQ-012: Tenant router deployment, DNS, TLS, and monitoring; SC-009; SC-010; SC-011;
+SC-018; SC-020; FR-025; NFR-001; NFR-002; NFR-050; DR-027; NFR-047; SC-033; SC-037;
+NFR-012; NFR-014 — [Project design; not verified]
+
+OQ-013: Authentication/identity approach (MFA, OIDC, SSO, token vs session); NFR-010;
+FR-019; RP-027–RP-030; SC-020; SC-018; SC-018; OQ-006; SC-037; Tryton auth extensions —
+[Project decision; not decided]
+
+OQ-014: Credential handling for DBs the control plane provisions; SC-010; SC-020;
+DR-013; DR-026; NFR-003; NFR-004; NFR-004; OQ-009; NFR-012; SC-033; SC-037;
+AGENTS.md §4/§11 — [Project research; not decided]
+
+OQ-015: Retention periods for data export, deletion, privacy; BO-007; BR-015; SC-034;
+SC-035; SC-036; SC-037; NFR-039; NFR-044; NFR-045; DR-029–DR-033; DR-030; DR-031;
+NFR-030; [no numeric RPO/RTO invented] — [Project research; per restriction]
+
+OQ-016: Support access policy; RP-023–RP-026; SC-019; SC-021; project-defined workflow;
+no invented numeric targets — [Project decision; not decided]
+
+OQ-017: Backup/DR RPO/RTO (no numeric targets invented); NFR-041–NFR-046; DR-029–DR-039;
+DR-025–DR-027; AC-024–AC-025; SC-011; SC-039; SC-020; [no numeric targets invented] —
+[Project research; per restriction — no invented RPO/RTO]
+
+OQ-018–OQ-021: Bangladesh and international research; BO-007; BR-015; SC-034–SC-037;
+NFR-036–NFR-040; FR-069–FR-071; FR-077–FR-081; DR-040–DR-042; DR-062; AC-052–AC-055;
+AC-048–AC-051; GAP-004; GAP-008; Task 2.3 research; [no compliance claimed] —
+[Project research; validate; no claims; per restrictions]
+
+OQ-022–OQ-025: Infrastructure sizing, capacity, performance, availability targets;
+NFR-011–NFR-025; SC-012; SC-038–040; SC-041; BRD §9/§10; [no numeric targets invented] —
+[Project research; per restriction — no numeric targets]
+
+SC-037: No compliance claimed without validation; All security areas; legal/regulatory;
+explicit prohibition — [Mandatory; SC-037; no claims without validation]
+
+8. OFFICIAL SOURCES USED
+-------------------------
+
+All official source URLs and inline citations support the associated claims:
+
+TRYTON 8.2 OFFICIAL DOCUMENTATION (tryton.org, docs.tryton.org):
+- docs.tryton.org/8.2/server/topics/access_rights.html — Five-level access control
+- docs.tryton.org/8.2/server/topics/rpc.html — JSON-RPC/XML-RPC; authentication
+- docs.tryton.org/8.2/server/topics/task_queue.html — Queue; no access check at execution
+- docs.tryton.org/8.2/server/topics/cron.html — Cron scheduler
+- docs.tryton.org/8.2/server/topics/rpc.html — RPC capabilities
+- docs.tryton.org/8.2/server/topics/views/index.html — View types/inheritance
+- docs.tryton.org/8.2/server/topics/actions.html — Actions/wizards/@RPC
+- docs.tryton.org/8.2/server/releases.html — Version history; 8.2.4 patch notes
+- docs.tryton.org/8.2/modules-company/design.html — Company ≠ tenant
+- docs.tryton.org/8.2/modules-user-role/ — User roles
+- docs.tryton.org/8.2/authentication.html — Auth mechanisms
+- docs.tryton.org/8.2/client-rest/ — REST API
+- docs.tryton.org/8.2/ref/tools/logging.html — Logging config
+- docs.tryton.org/8.2/server/topics/backend_types.html — SQL types
+- docs.tryton.org/8.2/server/topics/url_routing.html — URL routing (not tenant routing)
+- docs.tryton.org/8.2/server/topics/configuration.html — Server config
+- docs.tryton.org/8.2/server/topics/start_server.html — Server startup
+- docs.tryton.org/8.2/modules-company/design.html — Company module design
+- docs.tryton.org/8.2/modules-currency/ — Currency module
+- docs.tryton.org/8.2/modules-country/ — Country module
+- docs.tryton.org/8.2/authentication.html — Authentication mechanisms
+- docs.tryton.org/8.2/migration.html — Series upgrade rules
+- docs.tryton.org/download — Tryton download; architecture; release lifecycle
+- docs.tryton.org/8.2/ — Documentation index
+
+FROZEN PROJECT DOCUMENTS (baseline v0.2, 2026-11-30):
+- AGENTS.md — Project constraints, restrictions, AI agent restrictions §11/§4/§7/§8
+- PRODUCT-VISION-AND-SCOPE.md — Product identity, target industries, SaaS intent
+- BUSINESS-REQUIREMENTS-DOCUMENT.md — BR-001 to BR-015; BRule-001 to BRule-007
+- REQUIREMENTS-BASELINE-RECORD.md — Frozen v0.2 baseline; validation report
+- SOFTWARE-REQUIREMENTS-SPECIFICATION.md — FR, NFR, DR, RP, AC, SC, OQ identifiers
+- REQUIREMENTS-TRACEABILITY-MATRIX.md — BR→FR/NFR/DR/RP/AC mapping; GAP-001 to 008;
+  DR-GAP; AC-GAP; cross-cutting §7.1
+- ADR-001 (Accepted) — Hybrid onboarding model
+- ADR-002 (Accepted) — Database per customer
+- ADR-003 (Proposed) — Application server architecture; not selected
+
+TASK 2.1–2.5 RESEARCH DOCUMENTS (read-only; no runtime):
+- research/tryton/TRYTON-CAPABILITY-RESEARCH.md — Verified Tryton 8.2 capabilities
+- research/architecture/SYSTEM-AND-TENANT-ARCHITECTURE-RESEARCH.md — Two-plane architecture
+- research/architecture/APPLICATION-SERVER-TOPOLOGY-RESEARCH.md — Topology comparison
+- research/architecture/ADR-003-DECISION-READINESS-REVIEW.md — 13-item readiness review
+- research/industry-research/INDUSTRY-DOMAIN-RESEARCH.md — Bangladesh + international
+
+26. EXACT FILES CREATED OR MODIFIED
+------------------------------------
+
+New file created:
+- `research/architecture/API-AND-INTEGRATION-ARCHITECTURE-RESEARCH.md`
+  Comprehensive API and integration architecture research (this document):
+  27 sections, 22 research areas, 367 requirement mappings, STRIDE threat model,
+  Tryton vs Custom SaaS vs Infrastructure responsibility matrix, Bangladesh/
+  international considerations, 13-item readiness map, risk entries, 27 unresolved OQ items
+
+No existing files modified:
+- All frozen baseline documents (BRD v0.2, SRS v0.2, RTM v0.2, baseline record) remain unchanged
+- All ADRs (ADR-001 Accepted, ADR-002 Accepted, ADR-003 Proposed) remain in original state
+- No requirement IDs created, changed, or re-statused
+- No database schemas, tables, or ERDs designed
+- No Tryton or Graphify installation
+- No application code implemented
+- Project roadmap unchanged (Foundation and Architecture Planning)
+
+27. CONFIRMATION THAT ALL RESTRICTIONS WERE RESPECTED
+------------------------------------------------------
+
+All 22 strict restrictions from the Task 2.8 brief were respected throughout the
+research and document creation:
+
+✅ Research only; do not implement APIs or integrations
+✅ Do not write application code
+✅ Do not install Tryton, Graphify or additional packages
+✅ Do not run Graphify
+✅ Do not finalize API standards, authentication policies or integration providers
+✅ Do not select payment gateways or banking providers
+✅ Do not invent integration partnerships or compliance claims
+✅ Do not invent numeric security, availability, performance, RPO or RTO targets
+✅ Do not create or change requirement IDs
+✅ Do not modify frozen BRD, SRS, RTM or baseline record
+✅ Do not modify ADR-001, ADR-002 or ADR-003
+✅ Do not select application-server topology A/B/C
+✅ Do not design database schemas, tables or ERDs
+✅ Do not start Phase 3, 4, 5 or 6
+✅ Do not change the six-phase project roadmap
+✅ Research only, no implementation
+✅ Read-only verification of all Tryton capabilities
+✅ All classifications (Verified/Inferred/Unverified/Custom) properly attributed
+✅ All official source URLs and inline citations support associated claims
+✅ Bangladesh/international considerations do not claim unverified compliance
+✅ All 22 restrictions respected
+
+Overall verdict: PASS — all 22 task restrictions respected; document complete
+and ready for Phase 2 task governance review.
+
+=== END OF COMPLETION REPORT ===

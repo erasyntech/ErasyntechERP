@@ -1,0 +1,20 @@
+# Erasyntech ERP — Cloudflare Pages Configuration (Frontend Static Export)
+# This file enables declarative Pages deployment via `wrangler pages deploy`.
+# No secrets or credentials included. Actual values set in Cloudflare Dashboard.
+
+name = "erasyntech-erp-frontend"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "frontend/out"
+
+# Build command — uses the existing static export script
+# This produces the static site in frontend/out/
+pages_build_command = "cd frontend && pnpm build:static"
+
+# No Workers bindings — this is a static Pages site, not a Worker
+# [vars] section intentionally omitted; all config via environment variables in Dashboard
+
+# Cloudflare Pages automatically handles:
+# - Static asset serving from frontend/out/
+# - SPA fallback for client-side routes (not needed here — full static export)
+# - Preview deployments on PRs
+# - Custom domains via Dashboard
