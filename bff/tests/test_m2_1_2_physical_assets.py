@@ -23,7 +23,7 @@ from erasyntech_control.resolution import AuthenticatedPrincipal  # noqa: E402
 class _StubControlPlane:
     """Multi-tenant & multi-company ControlPlaneBackend stub for M2-1.2 tests."""
 
-    def __init__(self, *, tryton: TrytonAdapter, db_name: str, company_a_id: int, company_b_id: int) -> None:
+    def __init__(self, *, tryton: TrytonAdapter, db_name: str, company_a_id: int, company_b_id: int, manager_user_id: int) -> None:
         self.tryton = tryton
         self.db_name = db_name
         self.company_a_id = company_a_id
@@ -35,13 +35,13 @@ class _StubControlPlane:
             self.tenant_other: set(),
         }
         self.users = {
-            "manager@inqilab.test": (
-                "manager@inqilab.test",
-                "Inqilab Manager",
-                "tenant_admin",
+            "asset_manager@inqilab.test": (
+                "asset_manager@inqilab.test",
+                "Inqilab Asset Manager",
+                "inqilab_manager",
                 frozenset({self.tenant_inqilab}),
                 self.tenant_inqilab,
-                1,
+                manager_user_id,
                 frozenset({company_a_id, company_b_id}),
             ),
             "platform@erasyntech.test": (
@@ -65,7 +65,7 @@ class _StubControlPlane:
             "viewer@inqilab.test": (
                 "viewer@inqilab.test",
                 "Read Only Viewer",
-                "read_only_viewer",
+                "inqilab_read_only",
                 frozenset({self.tenant_inqilab}),
                 self.tenant_inqilab,
                 1,
@@ -129,6 +129,7 @@ def _init_sqlite_tryton(tmp_path: Path):
         Location = pool.get("stock.location")
         Uom = pool.get("product.uom")
         Template = pool.get("product.template")
+        Group = pool.get("res.group")
 
         (bdt,) = Currency.create([{"name": "Bangladeshi Taka", "code": "BDT", "symbol": "BDT"}])
         (p_a,) = Party.create([{"name": "Inqilab Cultural Centre"}])
@@ -140,6 +141,17 @@ def _init_sqlite_tryton(tmp_path: Path):
         admin.companies = [comp_a, comp_b]
         admin.company = comp_a
         admin.save()
+
+        # Create a test user with Inqilab Asset Manager group
+        (manager_group,) = Group.search([("name", "=", "Inqilab Asset Manager")], limit=1)
+        (manager_user,) = User.create([{
+            "name": "Test Asset Manager",
+            "login": "asset_manager",
+            "password": "TestPass!123",
+            "company": comp_a.id,
+            "companies": [("add", [comp_a.id, comp_b.id])],
+            "groups": [("add", [manager_group.id])],
+        }])
 
         (uom,) = Uom.search([], limit=1)
         (wh,) = Location.search([("type", "=", "warehouse")], limit=1)
@@ -167,6 +179,7 @@ def _init_sqlite_tryton(tmp_path: Path):
             "asset_product_id": t_asset.products[0].id,
             "goods_product_id": t_goods.products[0].id,
             "service_product_id": t_service.products[0].id,
+            "manager_user_id": manager_user.id,
         }
     return conf_path, db_name, ids, adapter
 
@@ -180,6 +193,7 @@ def env_ctx(tmp_path_factory):
         db_name=db_name,
         company_a_id=ids["company_a_id"],
         company_b_id=ids["company_b_id"],
+        manager_user_id=ids["manager_user_id"],
     )
     app = create_bff_app(control_plane=cp, tryton=tryton)
     return {"app": app, "cp": cp, "tryton": tryton, "db_name": db_name, "ids": ids}
@@ -200,7 +214,7 @@ def test_packaging_and_module_discovery():
 def test_data_integrity_uniqueness_product_and_location(env_ctx, caplog):
     caplog.set_level(logging.INFO, logger="erasyntech.bff.audit")
     client = TestClient(env_ctx["app"])
-    csrf = _login(client, "manager@inqilab.test")
+    csrf = _login(client, "asset_manager@inqilab.test")
     ids = env_ctx["ids"]
 
     # Create category (normalized code) & verify duplicate code rejected
@@ -296,7 +310,7 @@ def test_data_integrity_uniqueness_product_and_location(env_ctx, caplog):
 def test_workflow_transitions_and_disposed_immutability(env_ctx, caplog):
     caplog.set_level(logging.INFO, logger="erasyntech.bff.audit")
     client = TestClient(env_ctx["app"])
-    csrf = _login(client, "manager@inqilab.test")
+    csrf = _login(client, "asset_manager@inqilab.test")
     ids = env_ctx["ids"]
     tryton: TrytonAdapter = env_ctx["tryton"]
     db_name = env_ctx["db_name"]
@@ -363,7 +377,7 @@ def test_workflow_transitions_and_disposed_immutability(env_ctx, caplog):
 
 def test_concurrency_and_rollback(env_ctx):
     client = TestClient(env_ctx["app"])
-    csrf = _login(client, "manager@inqilab.test")
+    csrf = _login(client, "asset_manager@inqilab.test")
     ids = env_ctx["ids"]
     tryton: TrytonAdapter = env_ctx["tryton"]
     db_name = env_ctx["db_name"]
@@ -402,7 +416,7 @@ def test_concurrency_and_rollback(env_ctx):
     # Rollback test
     marker = f"Rollback-Asset-{uuid4().hex[:6]}"
     with pytest.raises(RuntimeError, match="forced_rollback"):
-        with tryton._tx(db_name, 1, company_id=ids["company_a_id"], readonly=False, check_access=True) as (_, pool):
+        with tryton._tx(db_name, ids["manager_user_id"], company_id=ids["company_a_id"], readonly=False, check_access=True) as (_, pool):
             Asset = pool.get("inqilab.asset")
             Asset.create([{"company": ids["company_a_id"], "name": marker, "category": ids["cat_a_id"], "location": ids["storage_id"]}])
             raise RuntimeError("forced_rollback")
@@ -420,7 +434,7 @@ def test_security_tenant_and_company_isolation(env_ctx):
 
     # Invalid CSRF -> 403
     mgr = TestClient(app)
-    mgr_csrf = _login(mgr, "manager@inqilab.test")
+    mgr_csrf = _login(mgr, "asset_manager@inqilab.test")
     assert mgr.post("/api/v1/assets/categories", headers={"X-CSRF-Token": "bad"}, json={"name": "X", "code": "X"}).status_code == 403
 
     # Read-only viewer & erp_operator cannot write -> 403
@@ -517,7 +531,7 @@ def test_tx_exception_mapping_lock_stale_vs_operational_failures(env_ctx, monkey
     # 3. Verify HTTP status codes through FastAPI BFF (422 vs 500)
     app = env_ctx["app"]
     client = TestClient(app, raise_server_exceptions=False)
-    csrf = _login(client, "manager@inqilab.test")
+    csrf = _login(client, "asset_manager@inqilab.test")
 
     orig_tx = tryton._tx
 
