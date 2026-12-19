@@ -67,8 +67,9 @@ jobs:
         env:
           TZ: "UTC"
           ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=ci_postgres_password"
+        working-directory: ./bff
         run: |
-          .venv-ci-bff/bin/python -m pytest bff/tests/test_phase7_closure_security.py bff/tests/test_tb06_multiworker_shared_state.py -q
+          ../.venv-ci-bff/bin/python -m pytest tests/test_disposable_tryton_auth.py tests/test_auth_me_and_inqilab_access.py tests/test_inqilab_asset_entitlement.py tests/test_m2_1_2_physical_assets.py tests/test_m2_1_3_asset_assignments.py tests/test_m2_1_4_asset_maintenance.py tests/test_m2_1_5_asset_reports.py tests/test_m2_1_6_asset_attachments.py tests/test_m2_1_consumable_inventory.py tests/test_media_scanner.py tests/test_oq013_totp_mfa.py tests/test_phase6_multitenant_platform.py tests/test_phase7_closure_security.py tests/test_phase7_security_and_reliability.py tests/test_task66a_hosted_app.py tests/test_tb06_multiworker_shared_state.py -v
   proteus-tier:
     runs-on: ubuntu-latest
     services:
