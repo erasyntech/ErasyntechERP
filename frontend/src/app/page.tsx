@@ -331,9 +331,9 @@ export default function LandingPage() {
                   Compare Plans (Demo)
                 </Button>
               </Link>
-              <Link href="/services">
+              <Link href="/contact">
                 <Button variant="ghost" size="sm">
-                  Custom Service Portal
+                  Contact Us
                 </Button>
               </Link>
             </div>

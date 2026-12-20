@@ -13,6 +13,7 @@ import {
   type MarketplaceCategory,
 } from "@/lib/demo-data";
 import { cn } from "@/lib/utils";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 
 const CATEGORIES: readonly ("All" | MarketplaceCategory)[] = [
   "All",
@@ -28,6 +29,7 @@ export default function MarketplacePage() {
   const [selectedCategory, setSelectedCategory] = useState<
     "All" | MarketplaceCategory
   >("All");
+  const { t } = useLocale();
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -134,6 +136,11 @@ export default function MarketplacePage() {
             </div>
 
             <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Badge tone="neutral">
+                  {t("marketing.previewBackendPending")}
+                </Badge>
+              </div>
               <Link href={`/marketplace/${mod.slug}`}>
                 <Button size="sm" variant="primary">
                   Overview & Preview

@@ -33,6 +33,7 @@ const PRICING_COPY = {
 export default function PricingPage() {
   const { locale } = useLocale();
   const c = PRICING_COPY[locale];
+  const { t } = useLocale();
   const [billing, setBilling] = useState<"monthly" | "yearly">("monthly");
 
   return (
@@ -109,6 +110,9 @@ export default function PricingPage() {
                     {tier.highlighted && (
                       <Badge tone="success">Recommended</Badge>
                     )}
+                    <Badge tone="neutral">
+                      {t("marketing.illustrativeDemoPricing")}
+                    </Badge>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {tier.tagline}
@@ -169,7 +173,7 @@ export default function PricingPage() {
 
               <div className="border-t border-slate-100 p-5 dark:border-slate-800">
                 <Link
-                  href={tier.id === "enterprise" ? "/services" : "/onboarding"}
+                  href={tier.id === "enterprise" ? "/contact" : "/onboarding"}
                 >
                   <Button
                     variant={tier.highlighted ? "primary" : "outline"}

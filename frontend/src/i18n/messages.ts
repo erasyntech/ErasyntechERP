@@ -66,6 +66,8 @@ export const MESSAGES = {
     "comingSoon.register.title": "Get Started — Coming Soon",
     "comingSoon.register.description":
       "Self-service organization onboarding and workspace provisioning will be available soon. Contact us to schedule a guided setup.",
+    "marketing.previewBackendPending": "Preview — backend pending",
+    "marketing.illustrativeDemoPricing": "Illustrative Demo Pricing",
   },
   "bn-BD": {
     "app.name": "ইরাসিনটেক ইআরপি",
@@ -127,6 +129,8 @@ export const MESSAGES = {
     "comingSoon.register.title": "শুরু করুন — শীঘ্রই আসছে",
     "comingSoon.register.description":
       "স্বয়ংক্রিয় প্রতিষ্ঠান অনবোর্ডিং এবং ওয়ার্কস্পেস সেটআপ শীঘ্রই চালু হবে। গাইডেড সেটআপের জন্য আমাদের সাথে যোগাযোগ করুন।",
+    "marketing.previewBackendPending": "ব্যাকএন্ড পেন্ডিংসহ প্রিভিউ",
+    "marketing.illustrativeDemoPricing": "চিত্রিত ডেমো মূল্য তালিকা",
   },
 } as const;
 

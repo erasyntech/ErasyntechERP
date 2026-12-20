@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { StatCard } from "@/components/ui/StatCard";
 import { MARKETPLACE_MODULES } from "@/lib/demo-data";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 
 export function generateStaticParams() {
   return MARKETPLACE_MODULES.map((mod) => ({ slug: mod.slug }));
@@ -20,6 +21,7 @@ export default async function MarketplaceModuleDetailPage({
 }) {
   const { slug } = await params;
   const mod = MARKETPLACE_MODULES.find((m) => m.slug === slug);
+  const { t } = useLocale();
 
   if (!mod) {
     notFound();
@@ -40,6 +42,9 @@ export default async function MarketplaceModuleDetailPage({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="info">{mod.category}</Badge>
+              <Badge tone="neutral">
+                {t("marketing.previewBackendPending")}
+              </Badge>
             </div>
             <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
               {mod.name}

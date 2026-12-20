@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth/AuthContext";
 import { LocaleSwitcher } from "@/components/i18n/LocaleSwitcher";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { Button } from "@/components/ui/Button";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { cn } from "@/lib/utils";
 
 const PUBLIC_NAV = [
@@ -24,6 +25,7 @@ const PUBLIC_NAV = [
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { status } = useAuth();
+  const { t } = useLocale();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -209,8 +211,8 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/services" className="hover:text-teal-600">
-                    Custom Service Portal
+                  <Link href="/contact" className="hover:text-teal-600">
+                    {t("comingSoon.contactUs")}
                   </Link>
                 </li>
               </ul>
