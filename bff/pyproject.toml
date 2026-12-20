@@ -36,4 +36,7 @@ testpaths = ["tests"]
 # ".." preserves the bff.tests cross-test import; "../platform" is the
 # transition path for erasyntech_control (canonical source: editable install).
 pythonpath = [".", "..", "../platform"]
+markers = [
+    "integration: marks a test as requiring a running BFF/Tryton instance (skipped by default)",
+]
 addopts = "-q"

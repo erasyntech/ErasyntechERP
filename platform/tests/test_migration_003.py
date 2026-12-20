@@ -32,6 +32,7 @@ ALL_MIGRATIONS = [
     "002_module_registry_and_entitlements",
     "003_correct_module_mapping_status",
     "004_tenant_provisioning_attempts",
+    "005_seed_inqilab_asset",
 ]
 PRE_003_MIGRATIONS = ALL_MIGRATIONS[:2]
 
@@ -156,13 +157,17 @@ def test_fresh_install_applies_all_three_migrations(isolated_dsn: str) -> None:
             "  from module_registry order by module_code"
         ).fetchall()
 
-    assert len(rows) == 20
+    assert len(rows) == 21
     assert [row["module_code"] for row in rows] == [
-        f"MOD-{index:02d}" for index in range(1, 21)
+        f"MOD-{index:02d}" for index in range(1, 22)
     ]
     for row in rows:
         if row["module_code"] in CORRECTED:
             assert row["mapping_status"] == CORRECTED[row["module_code"]][0]
+        if row["module_code"] == "MOD-21":
+            assert row["classification"] == "custom_saas"
+            assert row["mapping_status"] == "verified"
+            assert row["module_name"] == "Inqilab Physical Asset Register"
 
 
 def test_upgrade_corrects_nine_rows_and_preserves_grants(pre_003_dsn: str) -> None:
@@ -191,6 +196,7 @@ def test_upgrade_corrects_nine_rows_and_preserves_grants(pre_003_dsn: str) -> No
         assert apply_migrations(connection) == [
             "003_correct_module_mapping_status",
             "004_tenant_provisioning_attempts",
+            "005_seed_inqilab_asset",
         ]
 
     with psycopg.connect(pre_003_dsn, row_factory=dict_row) as connection:
@@ -219,7 +225,10 @@ def test_upgrade_corrects_nine_rows_and_preserves_grants(pre_003_dsn: str) -> No
     assert versions == ALL_MIGRATIONS
     assert {code: after[code] for code in CORRECTED} == CORRECTED
     assert not [code for code, (status, _name) in after.items() if status == "conflict"]
-    assert module_ids_after == module_ids_before
+
+    # Existing module IDs (pre-003) must be unchanged; MOD-21 is new from migration 005
+    for code in module_ids_before:
+        assert module_ids_after[code] == module_ids_before[code], f"Module ID changed for {code}"
 
     # Existing tenant data is byte-for-byte unchanged.
     assert entitlement_after == entitlement_before
@@ -256,6 +265,7 @@ def test_rerunning_migrations_changes_nothing(pre_003_dsn: str) -> None:
         assert apply_migrations(connection) == [
             "003_correct_module_mapping_status",
             "004_tenant_provisioning_attempts",
+            "005_seed_inqilab_asset",
         ]
 
     with psycopg.connect(pre_003_dsn, row_factory=dict_row) as connection:

@@ -12,8 +12,11 @@ These tests verify that:
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
+
 import psycopg
 import pytest
+from psycopg.rows import dict_row
 from uuid import uuid4
 
 from erasyntech_control import (
@@ -45,7 +48,7 @@ def control_conn(control_dsn):
             "ERASYNTECH_TEST_PG_DSN not set - PostgreSQL entitlement "
             "integration tests pending (set the DSN to run them)"
         )
-    with psycopg.connect(control_dsn, autocommit=True) as conn:
+    with psycopg.connect(control_dsn, autocommit=True, row_factory=dict_row) as conn:
         yield conn
 
 
@@ -63,11 +66,12 @@ def repositories(control_conn):
 
 
 @pytest.fixture
-def inqilab_tenant(repositories):
-    """Create or get Inqilab tenant with MOD-04 + MOD-21 entitlements."""
+def inqilab_tenant(repositories, control_conn):
+    """Create an active Inqilab tenant with MOD-04 + MOD-21 entitlements."""
     customers = repositories["customers"]
     tenants = repositories["tenants"]
     entitlements = repositories["entitlements"]
+    connections = repositories["connections"]
 
     # Create customer
     customer = customers.create(
@@ -75,14 +79,29 @@ def inqilab_tenant(repositories):
         primary_contact_email="test@inqilab.example",
     )
 
-    # Create tenant
+    # Create tenant (defaults to provisioning; activated via the supported lifecycle)
+    tenant_code = f"inqilab-{uuid4().hex[:8]}"
     tenant = tenants.create(
         customer_id=customer.customer_id,
-        tenant_code="inqilab",
+        tenant_code=tenant_code,
         display_name="Inqilab Test Tenant",
         industry_id="MN-01",
-        status=TenantStatus.ACTIVE,
     )
+
+    # Register the tenant database connection with a verification timestamp
+    connection = connections.register(
+        tenant_id=tenant.tenant_id,
+        host="tenant-db.internal",
+        database_name=f"tenant_{tenant_code.replace('-', '_')}",
+        db_user="erp_app",
+        encrypted_password_ref=f"vault://erasyntech/tenants/{tenant_code}/db",
+        verified_at=datetime.now(timezone.utc),
+    )
+    assert connection.status.value == "active"
+
+    # Complete the supported activation lifecycle: provisioning -> active
+    tenant = tenants.activate(tenant.tenant_id)
+    assert tenant.status is TenantStatus.ACTIVE
 
     # Grant MOD-04 (Inventory)
     entitlements.grant(
@@ -122,24 +141,41 @@ def inqilab_tenant(repositories):
 
 
 @pytest.fixture
-def other_tenant(repositories):
-    """Create another tenant with only MOD-04 entitlement."""
+def other_tenant(repositories, control_conn):
+    """Create another active tenant with only MOD-04 entitlement."""
     customers = repositories["customers"]
     tenants = repositories["tenants"]
     entitlements = repositories["entitlements"]
+    connections = repositories["connections"]
 
     customer = customers.create(
         legal_name="Other Company Ltd",
         primary_contact_email="test@other.example",
     )
 
+    # Create tenant (defaults to provisioning; activated via the supported lifecycle)
+    tenant_code = f"other-{uuid4().hex[:8]}"
     tenant = tenants.create(
         customer_id=customer.customer_id,
-        tenant_code="other",
+        tenant_code=tenant_code,
         display_name="Other Test Tenant",
         industry_id="MN-02",
-        status=TenantStatus.ACTIVE,
     )
+
+    # Register the tenant database connection with a verification timestamp
+    connection = connections.register(
+        tenant_id=tenant.tenant_id,
+        host="tenant-db.internal",
+        database_name=f"tenant_{tenant_code.replace('-', '_')}",
+        db_user="erp_app",
+        encrypted_password_ref=f"vault://erasyntech/tenants/{tenant_code}/db",
+        verified_at=datetime.now(timezone.utc),
+    )
+    assert connection.status.value == "active"
+
+    # Complete the supported activation lifecycle: provisioning -> active
+    tenant = tenants.activate(tenant.tenant_id)
+    assert tenant.status is TenantStatus.ACTIVE
 
     # Grant only MOD-04 (Inventory)
     entitlements.grant(
@@ -309,6 +345,16 @@ class TestMod21EdgeCases:
         decision = entitlements.evaluate(inqilab_tenant.tenant_id, "MOD-21")
         assert decision.allowed is False
 
+        # revoke() soft-deletes (entitled = false) but keeps the row, and
+        # grant() inserts a new row with a unique (tenant, module) constraint.
+        # Remove the revoked row so the same module can be re-granted.
+        module = ModuleRegistryRepository(control_conn).get_by_code("MOD-21")
+        control_conn.execute(
+            "delete from module_entitlement where tenant_id = %s and module_id = %s",
+            (inqilab_tenant.tenant_id, module.module_id),
+        )
+        control_conn.commit()
+
         # Re-grant
         regranted = entitlements.grant(
             tenant_id=inqilab_tenant.tenant_id,
@@ -330,6 +376,16 @@ class TestMod21EdgeCases:
 
         entitlements = EntitlementService(control_conn)
 
+        # The fixture already granted a current MOD-21 entitlement, and
+        # grant() inserts a new row with a unique (tenant, module) constraint.
+        # Remove it so the future-dated entitlement can be inserted alone.
+        module = ModuleRegistryRepository(control_conn).get_by_code("MOD-21")
+        control_conn.execute(
+            "delete from module_entitlement where tenant_id = %s and module_id = %s",
+            (inqilab_tenant.tenant_id, module.module_id),
+        )
+        control_conn.commit()
+
         # Create entitlement with future valid_from
         future_entitlement = entitlements.entitlements.grant(
             tenant_id=inqilab_tenant.tenant_id,
@@ -341,8 +397,9 @@ class TestMod21EdgeCases:
 
         # Should be denied (not yet valid)
         decision = entitlements.evaluate(inqilab_tenant.tenant_id, "MOD-21")
-        # Note: evaluate finds the first/any entitlement; this test may need
-        # more specific setup to test the future valid_from case properly
+        assert decision.allowed is False
+        assert decision.reason.value == "entitlement_not_yet_valid"
+        assert future_entitlement is not None
 
     def test_mod21_activation_state_transitions(self, control_conn, inqilab_tenant):
         """Module activation state transitions are tracked."""

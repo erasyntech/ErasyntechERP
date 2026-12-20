@@ -35,6 +35,7 @@ EXPECTED_PRIMARY_TRYTON_NAMES = {
     "MOD-11": "project",
     "MOD-12": "timesheet",
     "MOD-13": "production",
+    "MOD-21": "inqilab_asset",
 }
 
 # Task 4.1 catalog §6.1, pinned so a registry drift is caught by tests.
@@ -77,6 +78,10 @@ EXPECTED_CATALOG = {
         "Import, Export & Data Management",
         ModuleClassification.COMMON_SUPPORTING,
     ),
+    "MOD-21": (
+        "Inqilab Physical Asset Register",
+        ModuleClassification.CUSTOM_SAAS,
+    ),
 }
 
 
@@ -89,16 +94,17 @@ def test_all_twenty_identities_match_canonical_catalog(entitlements) -> None:
     assert actual == EXPECTED_CATALOG
 
 
-def test_registry_contains_all_twenty_modules(entitlements) -> None:
+def test_registry_contains_twenty_one_modules(entitlements) -> None:
     modules = entitlements.modules.list_all()
 
     assert [module.module_code for module in modules] == [
-        f"MOD-{index:02d}" for index in range(1, 21)
+        f"MOD-{index:02d}" for index in range(1, 22)
     ]
     assert {module.module_name for module in modules} >= {
         "Accounting & Finance",
         "Manufacturing & Production",
         "User, Role & Permission Management",
+        "Inqilab Physical Asset Register",
     }
 
 
@@ -113,7 +119,7 @@ def test_catalog_classifications_are_preserved(entitlements) -> None:
         ModuleClassification.COMMON_SUPPORTING: 3,
         ModuleClassification.INDUSTRY_CANDIDATE: 4,
         ModuleClassification.OPTIONAL_ADVANCED: 3,
-        ModuleClassification.CUSTOM_SAAS: 1,
+        ModuleClassification.CUSTOM_SAAS: 2,
         ModuleClassification.UNRESOLVED: 1,
     }
 

@@ -69,6 +69,7 @@ def migrated(control_dsn: str) -> list[str]:
         "002_module_registry_and_entitlements",
         "003_correct_module_mapping_status",
         "004_tenant_provisioning_attempts",
+        "005_seed_inqilab_asset",
     ], applied
     return applied
 
