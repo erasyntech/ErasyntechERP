@@ -14,14 +14,14 @@ export function generateStaticParams() {
   return MARKETPLACE_MODULES.map((mod) => ({ slug: mod.slug }));
 }
 
-export default async function MarketplaceModuleDetailPage({
+export default function MarketplaceModuleDetailPage({
   params,
 }: {
-  params: Promise<{ slug: string }>;
+  params: { slug: string };
 }) {
-  const { slug } = await params;
-  const mod = MARKETPLACE_MODULES.find((m) => m.slug === slug);
   const { t } = useLocale();
+  const { slug } = params;
+  const mod = MARKETPLACE_MODULES.find((m) => m.slug === slug);
 
   if (!mod) {
     notFound();
