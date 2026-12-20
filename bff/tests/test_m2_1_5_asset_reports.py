@@ -24,13 +24,13 @@ from erasyntech_control.resolution import AuthenticatedPrincipal  # noqa: E402
 
 
 class _StubControlPlane:
-    def __init__(self, *, db_name: str, company_a_id: int, company_b_id: int) -> None:
+    def __init__(self, *, db_name: str, company_a_id: int, company_b_id: int, manager_user_id: int = 1) -> None:
         self.db_name = db_name
         self.company_a_id = company_a_id
         self.company_b_id = company_b_id
         self.tenant_inqilab = UUID("11111111-1111-1111-1111-111111111111")
         self.tenant_other = UUID("22222222-2222-2222-2222-222222222222")
-        self.entitled = {self.tenant_inqilab: {"MOD-04"}, self.tenant_other: set()}
+        self.entitled = {self.tenant_inqilab: {"MOD-04", "MOD-21"}, self.tenant_other: set()}
         self.users = {
             "manager@inqilab.test": (
                 "manager@inqilab.test",
@@ -38,7 +38,7 @@ class _StubControlPlane:
                 "tenant_admin",
                 frozenset({self.tenant_inqilab}),
                 self.tenant_inqilab,
-                1,
+                manager_user_id,
                 frozenset({company_a_id, company_b_id}),
             ),
             "viewer@inqilab.test": (
@@ -106,6 +106,7 @@ def _init_sqlite_tryton(tmp_path: Path):
         Company = pool.get("company.company")
         Employee = pool.get("company.employee")
         User = pool.get("res.user")
+        Group = pool.get("res.group")
         Location = pool.get("stock.location")
 
         (bdt,) = Currency.create([{"name": "Bangladeshi Taka", "code": "BDT", "symbol": "BDT"}])
@@ -126,6 +127,18 @@ def _init_sqlite_tryton(tmp_path: Path):
         admin.company = comp_a
         admin.save()
 
+        # Manager principal maps to a real user in the Inqilab Asset Manager
+        # group (user 1 / Administration has no inqilab create access).
+        (manager_group,) = Group.search([("name", "=", "Inqilab Asset Manager")], limit=1)
+        (manager_user,) = User.create([{
+            "name": "Inqilab Manager",
+            "login": "manager",
+            "password": "TestPass!123",
+            "company": comp_a.id,
+            "companies": [("add", [comp_a.id, comp_b.id])],
+            "groups": [("add", [manager_group.id])],
+        }])
+
         (storage,) = Location.search([("type", "=", "storage")], limit=1)
         (storage_2,) = Location.create([{"name": "Stage Left", "type": "storage"}])
 
@@ -138,6 +151,7 @@ def _init_sqlite_tryton(tmp_path: Path):
             "emp_a2_id": emp_a2.id,
             "storage_id": storage.id,
             "storage_2_id": storage_2.id,
+            "manager_user_id": manager_user.id,
         }
     return db_name, ids, adapter
 
@@ -150,6 +164,7 @@ def env_ctx(tmp_path_factory):
         db_name=db_name,
         company_a_id=ids["company_a_id"],
         company_b_id=ids["company_b_id"],
+        manager_user_id=ids["manager_user_id"],
     )
     app = create_bff_app(control_plane=cp, tryton=tryton)
 

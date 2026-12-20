@@ -40,6 +40,11 @@ def control_dsn():
 @pytest.fixture
 def control_conn(control_dsn):
     """Control plane database connection."""
+    if not control_dsn:
+        pytest.skip(
+            "ERASYNTECH_TEST_PG_DSN not set - PostgreSQL entitlement "
+            "integration tests pending (set the DSN to run them)"
+        )
     with psycopg.connect(control_dsn, autocommit=True) as conn:
         yield conn
 

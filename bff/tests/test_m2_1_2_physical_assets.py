@@ -31,7 +31,7 @@ class _StubControlPlane:
         self.tenant_inqilab = UUID("11111111-1111-1111-1111-111111111111")
         self.tenant_other = UUID("22222222-2222-2222-2222-222222222222")
         self.entitled: dict[UUID, set[str]] = {
-            self.tenant_inqilab: {"MOD-04"},
+            self.tenant_inqilab: {"MOD-04", "MOD-21"},
             self.tenant_other: set(),
         }
         self.users = {
@@ -100,7 +100,9 @@ class _StubControlPlane:
 
 
 def _init_sqlite_tryton(tmp_path: Path):
-    db_name = "m2_1_2_test"
+    import uuid
+    unique_id = uuid.uuid4().hex[:8]
+    db_name = f"m2_1_2_test_{unique_id}"
     os.environ["TZ"] = "UTC"
     os.environ["DB_NAME"] = db_name
     sqlite3.connect(tmp_path / f"{db_name}.sqlite").close()

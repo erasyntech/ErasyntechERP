@@ -25,13 +25,13 @@ PDF_BYTES = b"%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n"
 
 
 class _StubControlPlane:
-    def __init__(self, *, db_name: str, company_a_id: int, company_b_id: int) -> None:
+    def __init__(self, *, db_name: str, company_a_id: int, company_b_id: int, manager_user_id: int = 1, operator_user_id: int = 1) -> None:
         self.db_name = db_name
         self.company_a_id = company_a_id
         self.company_b_id = company_b_id
         self.tenant_inqilab = UUID("11111111-1111-1111-1111-111111111111")
         self.tenant_other = UUID("22222222-2222-2222-2222-222222222222")
-        self.entitled = {self.tenant_inqilab: {"MOD-04"}, self.tenant_other: set()}
+        self.entitled = {self.tenant_inqilab: {"MOD-04", "MOD-21"}, self.tenant_other: set()}
         self.users = {
             "manager@inqilab.test": (
                 "manager@inqilab.test",
@@ -39,7 +39,7 @@ class _StubControlPlane:
                 "tenant_admin",
                 frozenset({self.tenant_inqilab}),
                 self.tenant_inqilab,
-                1,
+                manager_user_id,
                 frozenset({company_a_id, company_b_id}),
             ),
             "operator@inqilab.test": (
@@ -48,7 +48,7 @@ class _StubControlPlane:
                 "erp_operator",
                 frozenset({self.tenant_inqilab}),
                 self.tenant_inqilab,
-                1,
+                operator_user_id,
                 frozenset({company_a_id}),
             ),
             "viewer@inqilab.test": (
@@ -115,6 +115,7 @@ def _init_sqlite_tryton(tmp_path: Path):
         Party = pool.get("party.party")
         Company = pool.get("company.company")
         User = pool.get("res.user")
+        Group = pool.get("res.group")
         Location = pool.get("stock.location")
 
         (bdt,) = Currency.create([{"name": "Bangladeshi Taka", "code": "BDT", "symbol": "BDT"}])
@@ -128,8 +129,31 @@ def _init_sqlite_tryton(tmp_path: Path):
         admin.company = comp_a
         admin.save()
 
+        # Manager principal maps to a real user in the Inqilab Asset Manager
+        # group (user 1 / Administration has no inqilab create access).
+        (manager_group,) = Group.search([("name", "=", "Inqilab Asset Manager")], limit=1)
+        (manager_user,) = User.create([{
+            "name": "Inqilab Manager",
+            "login": "manager",
+            "password": "TestPass!123",
+            "company": comp_a.id,
+            "companies": [("add", [comp_a.id, comp_b.id])],
+            "groups": [("add", [manager_group.id])],
+        }])
+        # Operator uploads attachments at the BFF layer by role; at the
+        # Tryton layer the create still needs model access, so the operator
+        # principal is also a manager-group user.
+        (operator_user,) = User.create([{
+            "name": "ERP Operator",
+            "login": "operator",
+            "password": "TestPass!123",
+            "company": comp_a.id,
+            "companies": [("add", [comp_a.id])],
+            "groups": [("add", [manager_group.id])],
+        }])
+
         (storage,) = Location.search([("type", "=", "storage")], limit=1)
-        ids = {"company_a_id": comp_a.id, "company_b_id": comp_b.id, "storage_id": storage.id}
+        ids = {"company_a_id": comp_a.id, "company_b_id": comp_b.id, "storage_id": storage.id, "manager_user_id": manager_user.id, "operator_user_id": operator_user.id}
     return db_name, ids, adapter
 
 
@@ -138,7 +162,7 @@ def env_ctx(tmp_path_factory):
     tmp_path = tmp_path_factory.mktemp("m2_1_6")
     db_name, ids, tryton = _init_sqlite_tryton(tmp_path)
     storage_backend = InMemoryAssetStorageBackend()
-    cp = _StubControlPlane(db_name=db_name, company_a_id=ids["company_a_id"], company_b_id=ids["company_b_id"])
+    cp = _StubControlPlane(db_name=db_name, company_a_id=ids["company_a_id"], company_b_id=ids["company_b_id"], manager_user_id=ids["manager_user_id"], operator_user_id=ids["operator_user_id"])
     app = create_bff_app(
         control_plane=cp,
         tryton=tryton,

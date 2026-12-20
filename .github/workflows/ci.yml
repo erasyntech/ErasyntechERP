@@ -4,6 +4,7 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  workflow_dispatch:
 
 jobs:
 # AUTH-3 (2026-12-10): PostgreSQL pinned to 18.6 by immutable digest (re-verify at implementation; refresh monthly + on security advisories).
@@ -34,7 +35,7 @@ jobs:
           .venv-ci-platform/bin/pip install -e "./platform[dev]"
       - name: Run platform control-plane tests
         env:
-          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=ci_postgres_password"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
         run: |
           .venv-ci-platform/bin/python -m pytest platform/tests -v
 
@@ -62,14 +63,20 @@ jobs:
       - name: Install BFF dependencies (editable; hashed locks pending AUTH-2)
         run: |
           python -m venv .venv-ci-bff
-          .venv-ci-bff/bin/pip install -e ./platform -e ./tryton_integration -e "./bff[dev]"
-      - name: Run BFF unit-tier tests (no Tryton DB required)
+          .venv-ci-bff/bin/pip install -e ./platform -e ./tryton_integration -e "./bff[dev]" -e ./tryton-modules/inqilab_asset
+      # TASK 66Z-39: backend-neutral + SQLite groups only, via the isolated
+      # runner (separate pytest processes per Tryton file). Live-PostgreSQL
+      # BFF tests run in proteus-tier below; entitlement runs there too once
+      # a disposable migrated control DB is provisioned. Previously this step
+      # ran one mixed process (SQLite + live-PG files, which skip here for
+      # lack of tryton-dev conf) and omitted test_cms_m1.py and
+      # test_cms_runtime_wiring.py entirely.
+      - name: Run BFF neutral + SQLite tests (isolated processes)
         env:
           TZ: "UTC"
-          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=ci_postgres_password"
         working-directory: ./bff
         run: |
-          ../.venv-ci-bff/bin/python -m pytest tests/test_disposable_tryton_auth.py tests/test_auth_me_and_inqilab_access.py tests/test_inqilab_asset_entitlement.py tests/test_m2_1_2_physical_assets.py tests/test_m2_1_3_asset_assignments.py tests/test_m2_1_4_asset_maintenance.py tests/test_m2_1_5_asset_reports.py tests/test_m2_1_6_asset_attachments.py tests/test_m2_1_consumable_inventory.py tests/test_media_scanner.py tests/test_oq013_totp_mfa.py tests/test_phase6_multitenant_platform.py tests/test_phase7_closure_security.py tests/test_phase7_security_and_reliability.py tests/test_task66a_hosted_app.py tests/test_tb06_multiworker_shared_state.py -v
+          ../.venv-ci-bff/bin/python run_all_tests.py neutral sqlite
   proteus-tier:
     runs-on: ubuntu-latest
     services:
@@ -182,6 +189,32 @@ jobs:
           print(f"proteus tier: tests={total} skipped={skipped}")
           sys.exit(1 if skipped else 0)
           PY
+      # TASK 66Z-39: entitlement integration tests against a disposable,
+      # migrated control-plane DB (never production/Supabase). Requires the
+      # MOD-21 registry seed (platform sql/005) to be present in the checkout;
+      # 7 placeholder tests skip unconditionally by design, so this step is
+      # intentionally outside the zero-skip assertion above.
+      - name: Provision entitlement control DB (disposable, migrated)
+        env:
+          CI_PG_PASSWORD: ${{ secrets.CI_PG_PASSWORD }}
+        run: |
+          .venv-ci-tryton/bin/python - <<'PY'
+          import os
+          import psycopg
+          from erasyntech_control import apply_migrations
+          pw = os.environ["CI_PG_PASSWORD"]
+          admin = psycopg.connect(host="localhost", dbname="postgres", user="postgres", password=pw, autocommit=True)
+          admin.execute("DROP DATABASE IF EXISTS erasyntech_entitlement_ci WITH (FORCE)")
+          admin.execute("CREATE DATABASE erasyntech_entitlement_ci")
+          admin.close()
+          with psycopg.connect(host="localhost", dbname="erasyntech_entitlement_ci", user="postgres", password=pw, autocommit=True) as conn:
+              print("migrations applied:", apply_migrations(conn))
+          PY
+      - name: BFF entitlement integration tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=erasyntech_entitlement_ci user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python bff/run_all_tests.py entitlement
   frontend:
     runs-on: ubuntu-latest
     defaults:

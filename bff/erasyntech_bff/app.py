@@ -1230,14 +1230,14 @@ def create_bff_app(
         return result
 
     # ------------------------------------------------------------------
-    # Physical Fixed Asset Register (M2-1.2 — inqilab_asset, MOD-04)
+    # Physical Fixed Asset Register (M2-1.2 — inqilab_asset, MOD-21)
     # ------------------------------------------------------------------
     @app.get("/api/v1/assets/categories")
     def list_asset_categories(
         offset: int = 0,
         limit: int = 50,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.list_asset_categories(
@@ -1252,7 +1252,7 @@ def create_bff_app(
     def create_asset_category(
         body: AssetCategoryCreateRequest,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_WRITE, mod_id="MOD-04")
+            require_access(Permission.ASSET_WRITE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.create_asset_category(
@@ -1281,7 +1281,7 @@ def create_bff_app(
         category_id: int | None = None,
         location_id: int | None = None,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.list_physical_assets(
@@ -1300,7 +1300,7 @@ def create_bff_app(
         offset: int = 0,
         limit: int = 50,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.list_company_employees(
@@ -1328,7 +1328,7 @@ def create_bff_app(
         offset: int = 0,
         limit: int = 50,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.run_asset_report(
@@ -1369,7 +1369,7 @@ def create_bff_app(
         date_from: date | None = None,
         date_to: date | None = None,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_REPORT_EXPORT, mod_id="MOD-04")
+            require_access(Permission.ASSET_REPORT_EXPORT, mod_id="MOD-21")
         ),
     ) -> Response:
         payload, media_type, filename = tryton.export_asset_report(
@@ -1413,7 +1413,7 @@ def create_bff_app(
     def get_asset_attachment(
         attachment_id: int,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.get_asset_attachment(
@@ -1428,7 +1428,7 @@ def create_bff_app(
     def download_asset_attachment(
         attachment_id: int,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-21")
         ),
     ) -> Response:
         payload, mime_type, filename = tryton.download_asset_attachment(
@@ -1463,7 +1463,7 @@ def create_bff_app(
         attachment_id: int,
         expires_in: int = DEFAULT_SIGNED_URL_TTL_SECONDS,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.create_attachment_signed_url(
@@ -1492,7 +1492,7 @@ def create_bff_app(
         reason: str | None = None,
         archive_only: bool = False,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ATTACH_DELETE, mod_id="MOD-04")
+            require_access(Permission.ASSET_ATTACH_DELETE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.delete_asset_attachment(
@@ -1521,7 +1521,7 @@ def create_bff_app(
         offset: int = 0,
         limit: int = 50,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.list_maintenance_attachments(
@@ -1541,7 +1541,7 @@ def create_bff_app(
         offset: int = 0,
         limit: int = 50,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_ATTACH_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.list_asset_attachments(
@@ -1562,7 +1562,7 @@ def create_bff_app(
         category: str = Form("supporting_document"),
         maintenance_id: int | None = Form(None),
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ATTACH_UPLOAD, mod_id="MOD-04")
+            require_access(Permission.ASSET_ATTACH_UPLOAD, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         data = await file.read(resolved_max_upload_bytes + 1)
@@ -1600,7 +1600,7 @@ def create_bff_app(
     def get_physical_asset(
         asset_id: int,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.get_physical_asset(
@@ -1614,7 +1614,7 @@ def create_bff_app(
     def create_physical_asset(
         body: PhysicalAssetCreateRequest,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_WRITE, mod_id="MOD-04")
+            require_access(Permission.ASSET_WRITE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.create_physical_asset(
@@ -1647,7 +1647,7 @@ def create_bff_app(
         asset_id: int,
         action: str,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_WRITE, mod_id="MOD-04")
+            require_access(Permission.ASSET_WRITE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.transition_physical_asset(
@@ -1676,7 +1676,7 @@ def create_bff_app(
         offset: int = 0,
         limit: int = 50,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.list_asset_assignments(
@@ -1693,7 +1693,7 @@ def create_bff_app(
         asset_id: int,
         body: AssetAssignmentCreateRequest,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ASSIGN_REQUEST, mod_id="MOD-04")
+            require_access(Permission.ASSET_ASSIGN_REQUEST, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         if body.auto_approve and (
@@ -1734,7 +1734,7 @@ def create_bff_app(
     def approve_asset_assignment(
         assignment_id: int,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ASSIGN_APPROVE, mod_id="MOD-04")
+            require_access(Permission.ASSET_ASSIGN_APPROVE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.approve_asset_assignment(
@@ -1759,7 +1759,7 @@ def create_bff_app(
         assignment_id: int,
         body: AssetRejectRequest | None = None,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ASSIGN_APPROVE, mod_id="MOD-04")
+            require_access(Permission.ASSET_ASSIGN_APPROVE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.reject_asset_assignment(
@@ -1785,7 +1785,7 @@ def create_bff_app(
         assignment_id: int,
         body: AssetAssignmentReturnRequest,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ASSIGN_EXECUTE, mod_id="MOD-04")
+            require_access(Permission.ASSET_ASSIGN_EXECUTE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.return_asset_assignment(
@@ -1814,7 +1814,7 @@ def create_bff_app(
         offset: int = 0,
         limit: int = 50,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.list_asset_transfers(
@@ -1831,7 +1831,7 @@ def create_bff_app(
         asset_id: int,
         body: AssetTransferCreateRequest,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ASSIGN_REQUEST, mod_id="MOD-04")
+            require_access(Permission.ASSET_ASSIGN_REQUEST, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         if body.auto_approve and (
@@ -1872,7 +1872,7 @@ def create_bff_app(
     def approve_asset_transfer(
         transfer_id: int,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ASSIGN_APPROVE, mod_id="MOD-04")
+            require_access(Permission.ASSET_ASSIGN_APPROVE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.approve_asset_transfer(
@@ -1897,7 +1897,7 @@ def create_bff_app(
         transfer_id: int,
         body: AssetRejectRequest | None = None,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_ASSIGN_APPROVE, mod_id="MOD-04")
+            require_access(Permission.ASSET_ASSIGN_APPROVE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.reject_asset_transfer(
@@ -1924,7 +1924,7 @@ def create_bff_app(
         offset: int = 0,
         limit: int = 100,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.get_asset_history(
@@ -1945,7 +1945,7 @@ def create_bff_app(
         offset: int = 0,
         limit: int = 50,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.list_asset_maintenance(
@@ -1961,7 +1961,7 @@ def create_bff_app(
     def get_asset_maintenance(
         maintenance_id: int,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-04")
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         return tryton.get_asset_maintenance(
@@ -1976,7 +1976,7 @@ def create_bff_app(
         asset_id: int,
         body: AssetMaintenanceCreateRequest,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_MAINT_REQUEST, mod_id="MOD-04")
+            require_access(Permission.ASSET_MAINT_REQUEST, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.request_asset_maintenance(
@@ -2011,7 +2011,7 @@ def create_bff_app(
     def approve_asset_maintenance(
         maintenance_id: int,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_MAINT_APPROVE, mod_id="MOD-04")
+            require_access(Permission.ASSET_MAINT_APPROVE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.approve_asset_maintenance(
@@ -2036,7 +2036,7 @@ def create_bff_app(
         maintenance_id: int,
         body: AssetRejectRequest | None = None,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_MAINT_APPROVE, mod_id="MOD-04")
+            require_access(Permission.ASSET_MAINT_APPROVE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.reject_asset_maintenance(
@@ -2062,7 +2062,7 @@ def create_bff_app(
         maintenance_id: int,
         body: AssetMaintenanceStartRequest | None = None,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_MAINT_EXECUTE, mod_id="MOD-04")
+            require_access(Permission.ASSET_MAINT_EXECUTE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.start_asset_maintenance(
@@ -2091,7 +2091,7 @@ def create_bff_app(
         maintenance_id: int,
         body: AssetMaintenanceCompleteRequest,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_MAINT_EXECUTE, mod_id="MOD-04")
+            require_access(Permission.ASSET_MAINT_EXECUTE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.complete_asset_maintenance(
@@ -2119,7 +2119,7 @@ def create_bff_app(
         maintenance_id: int,
         body: AssetRejectRequest | None = None,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_MAINT_APPROVE, mod_id="MOD-04")
+            require_access(Permission.ASSET_MAINT_APPROVE, mod_id="MOD-21")
         ),
     ) -> dict[str, Any]:
         result = tryton.cancel_asset_maintenance(

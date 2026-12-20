@@ -117,6 +117,28 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
         {
             Permission.ASSET_READ,
             Permission.INVENTORY_READ,
+            Permission.ASSET_ATTACH_READ,
+        }
+    ),
+    "inqilab_manager": frozenset(
+        {
+            Permission.DASHBOARD_READ,
+            Permission.COMPANY_READ,
+            Permission.PRODUCT_READ,
+            Permission.INVENTORY_READ,
+            Permission.INVENTORY_WRITE,
+            Permission.ASSET_READ,
+            Permission.ASSET_WRITE,
+            Permission.ASSET_ASSIGN_REQUEST,
+            Permission.ASSET_ASSIGN_APPROVE,
+            Permission.ASSET_ASSIGN_EXECUTE,
+            Permission.ASSET_MAINT_REQUEST,
+            Permission.ASSET_MAINT_APPROVE,
+            Permission.ASSET_MAINT_EXECUTE,
+            Permission.ASSET_REPORT_EXPORT,
+            Permission.ASSET_ATTACH_READ,
+            Permission.ASSET_ATTACH_UPLOAD,
+            Permission.ASSET_ATTACH_DELETE,
         }
     ),
 }
