@@ -68,7 +68,9 @@ class PostgresControlPlaneBackend:
         tryton_user_id, display_name, company_ids = self._tryton.authenticate_user(
             db_name, tryton_login, password
         )
-        allowed_companies = frozenset(company_ids) if company_ids else frozenset({1})
+        if not company_ids:
+            raise BffAuthError("Authentication rejected")
+        allowed_companies = frozenset(company_ids)
         return (
             email.strip().lower(),
             display_name,
