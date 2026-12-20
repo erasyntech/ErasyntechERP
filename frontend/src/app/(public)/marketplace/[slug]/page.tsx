@@ -1,6 +1,13 @@
+// Marketplace detail page: Client Component with useLocale()
+// Kept as Client to resolve Server/Client boundary error from GitHub Actions.
+// generateStaticParams remains functional for static directory generation.
+
+"use client";
+
 import React from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { ArrowLeft, CheckCircle2, Layers, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -8,7 +15,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { StatCard } from "@/components/ui/StatCard";
 import { MARKETPLACE_MODULES } from "@/lib/demo-data";
-import { useLocale } from "@/components/i18n/LocaleProvider";
 
 export function generateStaticParams() {
   return MARKETPLACE_MODULES.map((mod) => ({ slug: mod.slug }));
