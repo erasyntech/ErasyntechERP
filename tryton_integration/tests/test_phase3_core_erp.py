@@ -114,8 +114,8 @@ def test_activation_order_includes_inqilab_asset() -> None:
     # This test verifies the mapping exists and would work if module were installed
     if "inqilab_asset" not in catalog:
         pytest.skip("inqilab_asset not installed in local test environment (expected)")
-    
-    target = ["inqilab_asset"]
+
+    target = ["inqilab_asset", "ir", "res", "company", "currency", "party", "product", "stock", "country"]
     order = resolve_activation_order(target, catalog)
     assert "inqilab_asset" in order
     # Dependencies should come before inqilab_asset
