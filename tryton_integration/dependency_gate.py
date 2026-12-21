@@ -9,7 +9,7 @@ from collections import defaultdict, deque
 from dataclasses import dataclass
 from pathlib import Path
 import sys
-from typing import Iterable, Protocol
+from typing import Any, Iterable, Protocol
 from uuid import UUID
 
 
@@ -75,6 +75,7 @@ MODULE_TO_MOD_ID: dict[str, str] = {
     "project": "MOD-11",
     "timesheet": "MOD-12",
     "attendance": "MOD-08",
+    "inqilab_asset": "MOD-21",
 }
 
 
@@ -105,7 +106,16 @@ class EntitlementEvaluatorLike(Protocol):
 
 
 def discover_installed_tryton_modules() -> dict[str, TrytonModuleMetadata]:
-    """Read actual tryton.cfg metadata from installed packages in the active Python env."""
+    """Read actual tryton.cfg metadata from installed packages in the active Python env.
+
+    Discovers modules from two sources:
+    1. Core modules found via site-packages/trytond/modules/ directory scan.
+    2. Custom/editable modules found via distribution metadata and tryton.cfg
+       location resolution (handles tryton-modules/<name>/<name>/tryton.cfg pattern).
+
+    Returns a dict mapping module names to TrytonModuleMetadata, including
+    only modules whose actual tryton.cfg file exists.
+    """
     site_packages = next(
         Path(p) for p in sys.path if p.endswith("site-packages") and Path(p).exists()
     )
@@ -121,15 +131,43 @@ def discover_installed_tryton_modules() -> dict[str, TrytonModuleMetadata]:
                 cfg_files[child.name] = cfg
 
     dist_map: dict[str, tuple[str, str]] = {}
+    dist_objects: dict[str, Any] = {}
     for dist in importlib_metadata.distributions():
         name = dist.metadata["Name"]
         if name == "trytond":
             dist_map["ir"] = (name, dist.version)
             dist_map["res"] = (name, dist.version)
+            dist_objects["ir"] = dist
+            dist_objects["res"] = dist
         elif name.startswith("trytond_"):
-            dist_map[name[len("trytond_") :]] = (name, dist.version)
+            mod_name = name[len("trytond_"):]
+            dist_map[mod_name] = (name, dist.version)
+            dist_objects[mod_name] = dist
         elif name.startswith("trytond-"):
-            dist_map[name[len("trytond-") :].replace("-", "_")] = (name, dist.version)
+            mod_name = name[len("trytond-"):].replace("-", "_")
+            dist_map[mod_name] = (name, dist.version)
+            dist_objects[mod_name] = dist
+
+    # Also include tryton.cfg from custom modules installed via editable installs.
+    # These modules have their tryton.cfg at tryton-modules/<mod_name>/<mod_name>/tryton.cfg,
+    # not in site-packages/trytond/modules/. We locate it via the distribution's
+    # installed location and add it to cfg_files if it exists.
+    for mod_name, dist in dist_objects.items():
+        if mod_name in ("ir", "res"):
+            continue
+        if mod_name in cfg_files:
+            continue  # Already discovered via filesystem scan
+        # Check for editable install pattern: tryton-modules/<mod_name>/<mod_name>/tryton.cfg
+        # This covers tryton-modules/inqilab_asset/inqilab_asset/tryton.cfg
+        cfg_patterns = [
+            Path("tryton-modules") / mod_name / mod_name / "tryton.cfg",
+            # Also check the distribution's .dist-info parent directory
+            Path(dist._path).parent / mod_name / "tryton.cfg",
+        ]
+        for cfg_path in cfg_patterns:
+            if cfg_path.exists():
+                cfg_files[mod_name] = cfg_path
+                break
 
     result: dict[str, TrytonModuleMetadata] = {}
     for mod_name, cfg_path in sorted(cfg_files.items()):
