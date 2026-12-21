@@ -75,6 +75,57 @@ def test_entitlement_gate_fails_closed_when_denied() -> None:
         )
 
 
+def test_verify_tenant_entitlements_includes_inqilab_asset() -> None:
+    """verify_tenant_entitlements_fail_closed includes inqilab_asset -> MOD-21 mapping."""
+    from tryton_integration.dependency_gate import MODULE_TO_MOD_ID
+
+    assert MODULE_TO_MOD_ID.get("inqilab_asset") == "MOD-21"
+
+    @dataclass
+    class FakeDecision:
+        allowed: bool
+        reason: str | None
+
+    class AllowMod21Evaluator:
+        def evaluate(self, tenant_id, module_code):
+            return FakeDecision(allowed=(module_code == "MOD-21"), reason="allowed" if module_code == "MOD-21" else "not_entitled")
+
+    # Should pass when MOD-21 is allowed
+    verify_tenant_entitlements_fail_closed(
+        uuid4(), ["inqilab_asset"], AllowMod21Evaluator()
+    )
+
+    # Should fail when MOD-21 is denied
+    class DenyMod21Evaluator:
+        def evaluate(self, tenant_id, module_code):
+            return FakeDecision(allowed=False, reason="not_entitled")
+
+    with pytest.raises(DependencyGateError, match="Activation denied"):
+        verify_tenant_entitlements_fail_closed(
+            uuid4(), ["inqilab_asset"], DenyMod21Evaluator()
+        )
+
+
+def test_activation_order_includes_inqilab_asset() -> None:
+    """resolve_activation_order includes inqilab_asset with its dependencies."""
+    catalog = discover_installed_tryton_modules()
+    # inqilab_asset depends on: ir, res, company, product, stock
+    # Note: inqilab_asset is not installed in local test environment (only in Docker)
+    # This test verifies the mapping exists and would work if module were installed
+    if "inqilab_asset" not in catalog:
+        pytest.skip("inqilab_asset not installed in local test environment (expected)")
+
+    target = ["inqilab_asset", "ir", "res", "company", "currency", "party", "product", "stock", "country"]
+    order = resolve_activation_order(target, catalog)
+    assert "inqilab_asset" in order
+    # Dependencies should come before inqilab_asset
+    assert order.index("ir") < order.index("inqilab_asset")
+    assert order.index("res") < order.index("inqilab_asset")
+    assert order.index("company") < order.index("inqilab_asset")
+    assert order.index("product") < order.index("inqilab_asset")
+    assert order.index("stock") < order.index("inqilab_asset")
+
+
 # ---------------------------------------------------------------------------
 # 2. Live Tryton 8.0.15 + PostgreSQL 18.6 Core ERP Workflow Tests
 # ---------------------------------------------------------------------------

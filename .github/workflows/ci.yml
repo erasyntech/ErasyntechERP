@@ -101,7 +101,7 @@ jobs:
       - name: Install BFF/Tryton dependencies (editable; hashed locks pending AUTH-2)
         run: |
           python -m venv .venv-ci-tryton
-          .venv-ci-tryton/bin/pip install -e ./platform -e "./tryton_integration[dev]" -e "./bff[dev]"
+          .venv-ci-tryton/bin/pip install -e ./platform -e "./tryton_integration[dev]" -e "./bff[dev]" -e ./tryton-modules/inqilab_asset
       - name: Provision disposable Tryton fixture (CI-only, ephemeral)
         env:
           CI_PG_PASSWORD: ${{ secrets.CI_PG_PASSWORD }}
