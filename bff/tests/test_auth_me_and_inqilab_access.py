@@ -728,7 +728,7 @@ def test_authenticate_account_empty_company_ids_rejected_source() -> None:
     is rejected when Tryton returns no company IDs.
     """
     # Read the source code and verify the change
-    with open("bff/erasyntech_bff/control_plane_backend.py", "r") as f:
+    with open("erasyntech_bff/control_plane_backend.py", "r") as f:
         content = f.read()
     # The old unsafe fallback should NOT be present
     assert "frozenset({1})" not in content, (
@@ -745,7 +745,7 @@ def test_authenticate_account_empty_company_ids_rejected_source() -> None:
 
 def test_authenticate_account_none_company_ids_rejected_source() -> None:
     """Verify source code: None company_ids handled by the new fail-closed check."""
-    with open("bff/erasyntech_bff/control_plane_backend.py", "r") as f:
+    with open("erasyntech_bff/control_plane_backend.py", "r") as f:
         content = f.read()
     # Verify the check covers both None and empty cases
     assert "if not company_ids:" in content
@@ -924,5 +924,3 @@ def test_manager_mfa_failure_denies_access():
     # MFA verification failure must result in 401
     # This documents expected behavior for TOTP, recovery code, and replay cases
     pass  # Requires MFA service integration test
-
-
