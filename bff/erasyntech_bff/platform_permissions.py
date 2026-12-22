@@ -25,6 +25,7 @@ class PlatformPermission(str, Enum):
     CMS_LOCALIZATION_REVIEW = "cms:localization:review"
     CMS_PREVIEW_CREATE = "cms:preview:create"
     CMS_AUDIT_READ = "cms:audit:read"
+    SECURITY_AUDIT_READ = "platform:audit:read"
 
 
 # Explicit allowlists only — never frozenset(PlatformPermission)
@@ -87,6 +88,7 @@ PLATFORM_ROLE_PERMISSIONS: dict[str, frozenset[PlatformPermission]] = {
             PlatformPermission.CMS_LOCALIZATION_REVIEW,
             PlatformPermission.CMS_PREVIEW_CREATE,
             PlatformPermission.CMS_AUDIT_READ,
+            PlatformPermission.SECURITY_AUDIT_READ,
         }
     ),
     # Tenant-scoped and customer roles explicitly receive zero platform CMS permissions.

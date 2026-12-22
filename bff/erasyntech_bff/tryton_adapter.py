@@ -11,6 +11,7 @@ from datetime import date, datetime
 from decimal import Decimal
 import os
 from pathlib import Path
+import re
 from typing import Any, Callable, Iterator, TypeVar
 
 T = TypeVar("T")
@@ -1150,6 +1151,41 @@ class TrytonAdapter:
             "state": rec.state,
         }
 
+    MAX_AUDIT_DETAIL_LENGTH = 500
+    _AUDIT_URI_RE = re.compile(
+        r"(?i)\b(?:postgres(?:ql)?|mysql|redis)://[^\s'\";)]+"
+    )
+    _AUDIT_BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9\-._~+/]+=*")
+    _AUDIT_SUPABASE_KEY_RE = re.compile(
+        r"\bsb_(?:secret|publishable)_[A-Za-z0-9_\-]+\b"
+    )
+    _AUDIT_JWT_RE = re.compile(
+        r"\beyJ[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\.[A-Za-z0-9_\-]+\b"
+    )
+    _AUDIT_KV_SECRET_RE = re.compile(
+        r"(?i)\b(password|passwd|pwd|token|secret|api[_-]?key|service[_-]?role[_-]?key|access[_-]?key|authorization)\b(\s*[:=]\s*)([^\s,;]+)"
+    )
+
+    @classmethod
+    def sanitize_audit_detail(
+        cls, raw: str | None, *, max_length: int | None = None
+    ) -> str | None:
+        """Redact common secrets and truncate free-text audit details at serialization time."""
+        if raw is None or raw == "":
+            return raw
+        text = str(raw)
+        text = cls._AUDIT_URI_RE.sub("[REDACTED_URI]", text)
+        text = cls._AUDIT_BEARER_RE.sub("Bearer [REDACTED]", text)
+        text = cls._AUDIT_SUPABASE_KEY_RE.sub("[REDACTED_KEY]", text)
+        text = cls._AUDIT_JWT_RE.sub("[REDACTED_JWT]", text)
+        text = cls._AUDIT_KV_SECRET_RE.sub(r"\1\2[REDACTED]", text)
+        limit = cls.MAX_AUDIT_DETAIL_LENGTH if max_length is None else max(1, max_length)
+        if len(text) > limit:
+            suffix = "...[truncated]"
+            keep = max(0, limit - len(suffix))
+            text = f"{text[:keep]}{suffix}"
+        return text
+
     @staticmethod
     def _serialize_asset_audit(rec: Any) -> dict[str, Any]:
         return {
@@ -1161,7 +1197,7 @@ class TrytonAdapter:
             "transfer_id": rec.transfer.id if rec.transfer else None,
             "maintenance_id": rec.maintenance.id if rec.maintenance else None,
             "attachment_id": rec.attachment.id if rec.attachment else None,
-            "detail": rec.detail,
+            "detail": TrytonAdapter.sanitize_audit_detail(rec.detail),
             "occurred_at": rec.occurred_at.isoformat() if rec.occurred_at else None,
         }
 
@@ -1848,6 +1884,69 @@ class TrytonAdapter:
                 "transfers": [self._serialize_transfer(t) for t in transfers],
                 "maintenance": [self._serialize_maintenance(m) for m in maintenance],
                 "audit_events": [self._serialize_asset_audit(e) for e in audits],
+            }
+
+    def list_asset_audit_events(
+        self,
+        db_name: str,
+        user_id: int,
+        *,
+        company_id: int | None = None,
+        asset_id: int | None = None,
+        event_type: str | None = None,
+        occurred_from: datetime | None = None,
+        occurred_to: datetime | None = None,
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        """Read-only, deterministically ordered query over persistent inqilab.asset.audit."""
+        from datetime import timezone as _tz
+
+        safe_limit = max(1, min(int(limit), 200))
+        safe_offset = max(0, int(offset))
+        domain: list[Any] = []
+        if company_id is not None:
+            domain.append(("company", "=", int(company_id)))
+        if asset_id is not None:
+            domain.append(("asset", "=", int(asset_id)))
+        if event_type:
+            domain.append(("event_type", "=", event_type.strip()))
+        if occurred_from is not None:
+            dt_from = (
+                occurred_from.astimezone(_tz.utc).replace(tzinfo=None)
+                if occurred_from.tzinfo is not None
+                else occurred_from
+            )
+            domain.append(("occurred_at", ">=", dt_from))
+        if occurred_to is not None:
+            dt_to = (
+                occurred_to.astimezone(_tz.utc).replace(tzinfo=None)
+                if occurred_to.tzinfo is not None
+                else occurred_to
+            )
+            domain.append(("occurred_at", "<=", dt_to))
+
+        with self._tx(
+            db_name, user_id, company_id=company_id, readonly=True, check_access=True
+        ) as (_, pool):
+            Audit = pool.get("inqilab.asset.audit")
+            total = Audit.search_count(domain)
+            records = Audit.search(
+                domain,
+                offset=safe_offset,
+                limit=safe_limit,
+                order=[("occurred_at", "DESC"), ("id", "DESC")],
+            )
+            items = []
+            for rec in records:
+                item = self._serialize_asset_audit(rec)
+                item["company_id"] = rec.company.id if rec.company else None
+                items.append(item)
+            return {
+                "items": items,
+                "total": total,
+                "offset": safe_offset,
+                "limit": safe_limit,
             }
 
 

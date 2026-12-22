@@ -194,7 +194,7 @@ def _resolve_tenant_database_uri(
     return (
         f"postgresql://{quote(str(connection.db_user), safe='')}:"
         f"{quote(str(password), safe='')}@{host}:{port}/"
-        f"{quote(database_name, safe='')}?sslmode={ssl_mode}"
+        f"{quote(database_name, safe='')}?sslmode={ssl_mode}&connect_timeout=5"
     )
 
 

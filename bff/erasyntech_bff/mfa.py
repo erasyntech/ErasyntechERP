@@ -26,7 +26,9 @@ from urllib.parse import quote
 from erasyntech_control.secrets import SecretStore  # noqa: E402
 
 
-PRIVILEGED_MFA_ROLES: frozenset[str] = frozenset({"tenant_admin", "platform_operator", "inqilab_manager"})
+PRIVILEGED_MFA_ROLES: frozenset[str] = frozenset(
+    {"super_admin", "tenant_admin", "platform_operator", "inqilab_manager"}
+)
 
 
 class MfaError(Exception):

@@ -77,6 +77,13 @@ class Permission(str, Enum):
 
 
 ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
+    "super_admin": frozenset(
+        {
+            Permission.DASHBOARD_READ,
+            Permission.COMPANY_READ,
+            Permission.ADMIN_USERS_READ,
+        }
+    ),
     "tenant_admin": frozenset(Permission),
     "platform_operator": frozenset(Permission),
     "erp_operator": frozenset(

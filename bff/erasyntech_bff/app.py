@@ -11,7 +11,7 @@ Enforces:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 import os
 from pathlib import Path
@@ -19,7 +19,7 @@ import sys
 from typing import Any, Callable, Protocol
 from uuid import UUID, uuid4
 
-from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Request, Response, UploadFile
+from fastapi import Cookie, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -45,7 +45,7 @@ from .mfa import (  # noqa: E402
     MfaService,
     MfaVerificationError,
 )
-from .platform_permissions import resolve_platform_permissions  # noqa: E402
+from .platform_permissions import PlatformPermission, resolve_platform_permissions  # noqa: E402
 from .security import (  # noqa: E402
     ROLE_PERMISSIONS,
     Permission,
@@ -481,6 +481,7 @@ def create_bff_app(
             ("projects", "MOD-11"),
             ("timesheets", "MOD-12"),
             ("manufacturing", "MOD-13"),
+            ("inqilab_asset", "MOD-21"),
         )
         entitled: list[str] = []
         for slug, mod_id in module_map:
@@ -2345,6 +2346,7 @@ def create_bff_app(
                 ("projects", "MOD-11"),
                 ("timesheets", "MOD-12"),
                 ("manufacturing", "MOD-13"),
+                ("inqilab_asset", "MOD-21"),
             )
         ]
         return {
@@ -2357,6 +2359,122 @@ def create_bff_app(
             },
             "users": users,
             "module_catalogue": catalogue,
+        }
+
+    @app.get("/api/v1/admin/audit/inqilab")
+    def list_inqilab_audit_events(
+        request: Request,
+        tenant_id: UUID | None = None,
+        company_id: int | None = Query(default=None, ge=1),
+        asset_id: int | None = Query(default=None, ge=1),
+        event_type: str | None = Query(default=None, min_length=1, max_length=64),
+        occurred_from: datetime | None = None,
+        occurred_to: datetime | None = None,
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=50, ge=1, le=200),
+        session: SessionRecord = Depends(require_authenticated_session),
+    ) -> dict[str, Any]:
+        """Read-only Super Admin query over persistent inqilab.asset.audit records."""
+        corr_id = getattr(request.state, "correlation_id", str(uuid4()))
+        if session.mfa_required and not session.mfa_verified:
+            emit_audit_event(
+                event_type="platform_audit_denied",
+                outcome="deny",
+                correlation_id=corr_id,
+                subject=session.subject,
+                tenant_id=str(session.tenant_id),
+                permission=PlatformPermission.SECURITY_AUDIT_READ.value,
+                detail={"reason": "mfa_required"},
+            )
+            raise HTTPException(status_code=403, detail="MFA verification required")
+        if PlatformPermission.SECURITY_AUDIT_READ not in session.platform_permissions:
+            emit_audit_event(
+                event_type="platform_audit_denied",
+                outcome="deny",
+                correlation_id=corr_id,
+                subject=session.subject,
+                tenant_id=str(session.tenant_id),
+                permission=PlatformPermission.SECURITY_AUDIT_READ.value,
+                detail={"reason": "permission_denied", "role": session.role_name},
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="Platform Super Admin audit permission required",
+            )
+        if (
+            occurred_from is not None
+            and occurred_to is not None
+            and occurred_from > occurred_to
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail="occurred_from must be less than or equal to occurred_to",
+            )
+
+        target_tenant_id = tenant_id or session.tenant_id
+        if target_tenant_id not in session.tenant_ids:
+            emit_audit_event(
+                event_type="platform_audit_denied",
+                outcome="deny",
+                correlation_id=corr_id,
+                subject=session.subject,
+                tenant_id=str(target_tenant_id),
+                permission=PlatformPermission.SECURITY_AUDIT_READ.value,
+                detail={"reason": "tenant_not_authorized"},
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="Tenant is not authorized for this session",
+            )
+
+        principal = AuthenticatedPrincipal(
+            subject=session.subject,
+            tenant_ids=session.tenant_ids,
+        )
+        try:
+            db_name = control_plane.resolve_tenant_db(principal, target_tenant_id)
+        except (TenantAccessDenied, TenantNotActive):
+            raise HTTPException(status_code=403, detail="Tenant access denied")
+        except TenantUnavailable:
+            raise HTTPException(status_code=503, detail="Tenant database unavailable")
+
+        if not control_plane.check_entitlement(target_tenant_id, "MOD-21"):
+            raise HTTPException(
+                status_code=403,
+                detail="MOD-21 (inqilab_asset) is not entitled for target tenant",
+            )
+
+        result = tryton.list_asset_audit_events(
+            db_name,
+            session.tryton_user_id,
+            company_id=company_id,
+            asset_id=asset_id,
+            event_type=event_type,
+            occurred_from=occurred_from,
+            occurred_to=occurred_to,
+            offset=offset,
+            limit=limit,
+        )
+        emit_audit_event(
+            event_type="platform_audit_read",
+            outcome="allow",
+            correlation_id=corr_id,
+            subject=session.subject,
+            tenant_id=str(target_tenant_id),
+            permission=PlatformPermission.SECURITY_AUDIT_READ.value,
+            detail={
+                "source": "inqilab.asset.audit",
+                "company_id": company_id,
+                "asset_id": asset_id,
+                "event_type": event_type,
+                "offset": offset,
+                "limit": limit,
+            },
+        )
+        return {
+            "source": "inqilab.asset.audit",
+            "tenant_id": str(target_tenant_id),
+            **result,
         }
 
     if cms_service is not None:

@@ -68,7 +68,37 @@ try {
     );
   }
 
-  for (const route of ["portal", "erp", "login", "register"]) {
+  // Existing Erasyntech authentication (client-side BFF auth, static-export compatible)
+  copyFiltered(
+    path.join(frontendDir, "src/app/(auth)/login"),
+    path.join(stageDir, "src/app/(auth)/login")
+  );
+
+  // Authenticated app shell, /erp dashboard (post-login target), and Inqilab workspace.
+  // Exclude dynamic assets/[id] segment from static export; assets/detail?id=<id> handles it.
+  copyFiltered(
+    path.join(frontendDir, "src/app/(app)/layout.tsx"),
+    path.join(stageDir, "src/app/(app)/layout.tsx")
+  );
+  copyFiltered(
+    path.join(frontendDir, "src/app/(app)/erp"),
+    path.join(stageDir, "src/app/(app)/erp")
+  );
+  copyFiltered(
+    path.join(frontendDir, "src/app/(app)/workspace/inqilab"),
+    path.join(stageDir, "src/app/(app)/workspace/inqilab")
+  );
+  const dynamicAssetDir = path.join(
+    stageDir,
+    "src/app/(app)/workspace/inqilab/assets/[id]"
+  );
+  if (fs.existsSync(dynamicAssetDir)) {
+    fs.rmSync(dynamicAssetDir, { recursive: true, force: true });
+  }
+
+  // Keep unrelated unimplemented routes as ComingSoonPage.
+  // /login and /erp are now genuinely exported above.
+  for (const route of ["portal", "register"]) {
     const routeDir = path.join(stageDir, "src/app/(public)", route);
     fs.mkdirSync(routeDir, { recursive: true });
     fs.writeFileSync(

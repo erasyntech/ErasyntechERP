@@ -131,7 +131,7 @@ def test_resolve_uri_from_control_record() -> None:
     uri = _resolve()
     assert uri == (
         "postgresql://postgres.ref:fake-password-for-test"
-        "@pooler.example.invalid:5432/postgres?sslmode=require"
+        "@pooler.example.invalid:5432/postgres?sslmode=require&connect_timeout=5"
     )
 
 
@@ -275,6 +275,9 @@ def fake_hosted(monkeypatch, tmp_path):
             "ERASYNTECH_ENV": "demo",
             "ERASYNTECH_TRYTON_DATA_PATH": str(tmp_path / "data"),
             "INQILAB_SUPABASE_DB_PASSWORD": SENTINEL_PASSWORD,
+            "SUPABASE_URL": "https://fake.supabase.co",
+            "SUPABASE_SERVICE_ROLE_KEY": "fake-service-role-key",
+            "ASSET_STORAGE_BUCKET": "inqilab-fake-private",
         }
     )
     for key, value in env.items():

@@ -6,7 +6,7 @@ import hashlib
 import os
 from pathlib import PurePosixPath
 import re
-from typing import Protocol, runtime_checkable
+from typing import Mapping, Protocol, runtime_checkable
 from uuid import UUID, uuid4
 
 import httpx
@@ -294,10 +294,45 @@ class SupabaseAssetStorageBackend:
             )
 
 
-def build_asset_storage_backend_from_env() -> AssetStorageBackend:
-    url = os.environ.get("SUPABASE_URL", "").strip()
-    key = os.environ.get("SUPABASE_SERVICE_ROLE_KEY", "").strip()
-    bucket = os.environ.get("ASSET_STORAGE_BUCKET", DEFAULT_TEST_BUCKET).strip()
+_HOSTED_ENVIRONMENTS = frozenset({"demo", "staging", "production", "prod"})
+
+
+def build_asset_storage_backend_from_env(
+    environ: Mapping[str, str] | None = None,
+    *,
+    environment: str | None = None,
+) -> AssetStorageBackend:
+    env = os.environ if environ is None else environ
+    env_name = (
+        environment
+        if environment is not None
+        else (env.get("ERASYNTECH_ENV") or "development")
+    ).strip().lower()
+    url = (env.get("SUPABASE_URL") or "").strip()
+    key = (env.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    bucket = (env.get("ASSET_STORAGE_BUCKET") or "").strip()
+
+    if env_name in _HOSTED_ENVIRONMENTS:
+        missing = [
+            name
+            for name, value in (
+                ("SUPABASE_URL", url),
+                ("SUPABASE_SERVICE_ROLE_KEY", key),
+                ("ASSET_STORAGE_BUCKET", bucket),
+            )
+            if not value
+        ]
+        if missing:
+            raise AssetStorageError(
+                f"Supabase Storage configuration is required in {env_name} environment; "
+                f"missing: {', '.join(missing)}"
+            )
+        return SupabaseAssetStorageBackend(
+            supabase_url=url,
+            service_role_key=key,
+            bucket_name=bucket,
+        )
+
     if url and key:
         return SupabaseAssetStorageBackend(
             supabase_url=url,

@@ -178,7 +178,7 @@ export default function InqilabDashboardPage() {
                       {availItems.map((row) => (
                         <tr key={String(row.asset_id)}>
                           <td className="py-2.5 pr-3 font-mono text-xs text-[#B91C1C]">
-                            <Link href={`/workspace/inqilab/assets/${row.asset_id}`}>
+                            <Link href={`/workspace/inqilab/assets/detail?id=${row.asset_id}`}>
                               {String(row.asset_code)}
                             </Link>
                           </td>

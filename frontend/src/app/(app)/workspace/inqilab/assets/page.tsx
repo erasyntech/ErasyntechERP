@@ -357,13 +357,13 @@ export default function InqilabAssetsPage() {
                       return (
                         <tr key={String(a.id)}>
                           <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-[#B91C1C]">
-                            <Link href={`/workspace/inqilab/assets/${a.id}`}>
+                            <Link href={`/workspace/inqilab/assets/detail?id=${a.id}`}>
                               {String(a.asset_code)}
                             </Link>
                           </td>
                           <td className="py-2.5 pr-3 font-medium">
                             <Link
-                              href={`/workspace/inqilab/assets/${a.id}`}
+                              href={`/workspace/inqilab/assets/detail?id=${a.id}`}
                               className="hover:text-[#B91C1C] hover:underline"
                             >
                               {String(a.name)}
@@ -383,7 +383,7 @@ export default function InqilabAssetsPage() {
                           </td>
                           <td className="py-2.5">
                             <div className="flex flex-wrap gap-1.5">
-                              <Link href={`/workspace/inqilab/assets/${a.id}`}>
+                              <Link href={`/workspace/inqilab/assets/detail?id=${a.id}`}>
                                 <InqilabButton variant="outline" size="sm">
                                   Details
                                 </InqilabButton>

@@ -140,7 +140,14 @@ function readCsrfCookie(): string | null {
 // via Next rewrites, or same-origin proxies). Set NEXT_PUBLIC_BFF_URL at
 // Pages build time to call a hosted BFF (e.g. Render) cross-origin; the
 // Pages preview behavior is unchanged when it is not set.
-const BFF_BASE_URL = (process.env.NEXT_PUBLIC_BFF_URL ?? "").replace(/\/+$/, "");
+export function buildBffUrl(path: string): string {
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    return path;
+  }
+  const base = (process.env.NEXT_PUBLIC_BFF_URL ?? "").replace(/\/+$/, "");
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${base}${normalizedPath}`;
+}
 
 export async function bffFetch<T>(
   path: string,
@@ -158,7 +165,7 @@ export async function bffFetch<T>(
     }
   }
 
-  const url = path.startsWith("http") ? path : `${BFF_BASE_URL}${path}`;
+  const url = buildBffUrl(path);
   const res = await fetch(url, {
     ...init,
     headers,
@@ -483,7 +490,7 @@ export const bffApi = {
       Object.entries(params).forEach(([k, v]) => {
         if (v !== undefined && v !== "") qs.set(k, String(v));
       });
-      return `/api/v1/assets/reports/${reportKey}/export?${qs.toString()}`;
+      return buildBffUrl(`/api/v1/assets/reports/${reportKey}/export?${qs.toString()}`);
     },
     listAttachments: (assetId: number, includeArchived = false) =>
       bffFetch<PaginatedResponse<Record<string, unknown>>>(
@@ -499,7 +506,7 @@ export const bffApi = {
         body: formData,
       }),
     downloadAttachmentUrl: (attachmentId: number) =>
-      `/api/v1/assets/attachments/${attachmentId}/download`,
+      buildBffUrl(`/api/v1/assets/attachments/${attachmentId}/download`),
     createSignedAttachmentUrl: (attachmentId: number, expiresIn = 60) =>
       bffFetch<{ attachment_id: number; signed_url: string; expires_in: number }>(
         `/api/v1/assets/attachments/${attachmentId}/signed-url?expires_in=${expiresIn}`,
