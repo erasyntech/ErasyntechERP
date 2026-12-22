@@ -13,6 +13,7 @@ from enum import Enum
 import json
 import logging
 import secrets
+import threading
 import time
 from typing import Any, Protocol, runtime_checkable
 from uuid import UUID, uuid4
@@ -314,6 +315,16 @@ def redact_dict(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_audit_sink: Any | None = None
+_audit_guard = threading.local()
+
+
+def set_audit_sink(sink: Any | None) -> None:
+    """Register an optional durable audit sink (None disables DB persistence)."""
+    global _audit_sink
+    _audit_sink = sink
+
+
 def emit_audit_event(
     *,
     event_type: str,
@@ -335,4 +346,17 @@ def emit_audit_event(
         "detail": redact_dict(detail or {}),
     }
     logger.info(json.dumps(payload, default=str))
+    sink = _audit_sink
+    if sink is not None and not getattr(_audit_guard, "in_sink", False):
+        _audit_guard.in_sink = True
+        try:
+            sink.record(payload)
+        except Exception:
+            logger.error(
+                "durable security audit persistence failed for correlation_id=%s event_type=%s",
+                correlation_id,
+                event_type,
+            )
+        finally:
+            _audit_guard.in_sink = False
     return payload

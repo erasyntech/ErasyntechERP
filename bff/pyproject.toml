@@ -13,6 +13,7 @@ dependencies = [
     "psycopg[binary,pool]>=3.1",
     "httpx>=0.23.0,<1.0",
     "python-multipart>=0.0.6",
+    "cryptography>=42.0.0",
     "erasyntech-control>=0.1.0",
     "erasyntech-tryton-integration>=0.1.0",
 ]

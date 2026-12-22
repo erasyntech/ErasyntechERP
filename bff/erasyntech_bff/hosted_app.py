@@ -30,6 +30,15 @@ from erasyntech_control.secrets import build_secret_store
 
 from .app import create_bff_app
 from .control_plane_backend import PostgresControlPlaneBackend
+from .encrypted_secret_store import EncryptedPostgresSecretStore
+from .mfa import MfaService
+from .postgres_runtime_state import (
+    PostgresMfaRecordStore,
+    PostgresRateLimiter,
+    PostgresSecurityAuditSink,
+    PostgresSessionStore,
+)
+from .security import set_audit_sink
 from .tryton_adapter import TrytonAdapter
 
 
@@ -288,9 +297,33 @@ def create_hosted_bff_app():
 
     environment = (env.get("ERASYNTECH_ENV") or "demo").strip().lower()
     cookie_secure = environment not in {"development", "dev", "local"}
+    session_store = None
+    rate_limiter = None
+    mfa_rate_limiter = None
+    mfa_service = None
+    if environment in {"production", "prod", "staging"}:
+        pool = control_plane._pool
+        session_store = PostgresSessionStore(pool=pool, ttl_seconds=3600)
+        rate_limiter = PostgresRateLimiter(
+            pool=pool, namespace="login", max_requests=10, window_seconds=60
+        )
+        mfa_rate_limiter = PostgresRateLimiter(
+            pool=pool, namespace="mfa", max_requests=8, window_seconds=60
+        )
+        secret_store = EncryptedPostgresSecretStore.from_env(pool=pool, environ=env)
+        mfa_service = MfaService(
+            secret_store=secret_store,
+            record_store=PostgresMfaRecordStore(pool=pool),
+            environment=environment,
+        )
+        set_audit_sink(PostgresSecurityAuditSink(pool=pool))
     return create_bff_app(
         control_plane=control_plane,
         tryton=tryton,
+        mfa_service=mfa_service,
+        session_store=session_store,
+        rate_limiter=rate_limiter,
+        mfa_rate_limiter=mfa_rate_limiter,
         environment=environment,
         cookie_secure=cookie_secure,
         cors_origins=cors_origins,
