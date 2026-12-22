@@ -1,0 +1,327 @@
+INDEPENDENT QUALITY AUDIT — Phase 4 Task 4.1
+================================================
+
+Document inspected: planning/module-planning/COMMON-ERP-MODULE-CATALOG-AND-CLASSIFICATION.md
+Document date: 2026-12-01
+Audit type: READ-ONLY verification against frozen baselines
+
+================================================
+EXECUTIVE SUMMARY
+================================================
+
+The independent audit identifies CRITICAL findings that fail the audit checklist
+requirements. Specifically:
+
+1. MODULE COUNT DISCREPANCY (CRITICAL): Document claims "Total module capabilities
+   classified: 27" but there are only 20 module areas (MOD-01 through MOD-20).
+   The classification distribution table (8+5+5+4+5+0=27) does not match the actual
+   20 module classifications from the evaluation table (8+3+4+3+1+1=20). Seven items
+   are unaccounted for.
+
+2. TRYTON NATIVE vs CUSTOM SAASS COUNT DISCREPANCY (CRITICAL): Document states
+   "✅ Tryton Native (verified): 11, 🛠️ Custom SaaS Platform: 5, 🔄 Inferred (partial):
+   8, ❓ Unverified (no evidence): 2" which sums to 26. But total module capabilities
+   classified = 27. The user's checklist specifically asks to investigate the reported
+   count of 26. 11+5+8+2=26 ≠ 27.
+
+3. CONFIDENCE LEVEL COUNT DISCREPANCY (MAJOR): Document states "✅ Verified: 11,
+   🔄 Inferred: 8, 📋 Proposed: 6, ❓ Unverified: 2" which sums to 27. But based on
+   actual 20 module entries: ✅ Verified: 8, 🔄 Inferred: 6, 📋 Proposed: 4, ❓ Unverified:
+   1 = 19. MOD-17 (🛠️ Custom SaaS Platform Capability with ❓ Inferred) is not clearly
+   counted in the 4 confidence levels.
+
+4. CLASSIFICATION CATEGORY COUNTS DON'T MATCH ACTUAL MODULES (MAJOR): Document's
+   classification distribution (8+5+5+4+5+0=27) differs from the actual 20 module
+   classifications: Common Supporting document=5 vs actual=3, Industry-Specific document=5
+   vs actual=4, Optional document=4 vs actual=3, Custom SaaS document=5 vs actual=1,
+   Unresolved document=0 vs actual=1. Total document=27 vs actual=20 (7 extra items).
+
+Despite these critical and major findings, the following restrictions are fully
+complied with:
+
+- Exactly one new document created; no completion-report file
+- No existing files modified (Phase 3 docs, baselines, ADRs preserved)
+- No requirement IDs created or changed; no GAP/OQ/DR-GAP/AC-GAP status changes
+- ADR-001 Accepted, ADR-002 Accepted, ADR-003 Proposed/Pending
+- ADR-003 topology A/B/C not selected (remains Proposed)
+- No numeric performance, RPO or RTO targets invented
+- No ERDs, SQL, schemas, or migrations created
+- No application code or configuration written
+- No packages or software installed
+- No Task 4.2 or other tasks begun
+- Six-phase roadmap unchanged
+- SC-037 prohibition respected throughout (no compliance claims without validation)
+- No modules invented as approved product scope
+- Requirement traceability validated: 367 baseline IDs from frozen v0.2; zero mismatches
+
+================================================
+FINDINGS
+================================================
+
+F1: Module Count Discrepancy (CRITICAL)
+  Section: 8 (Document Statistics), 6.1 (Module Evaluation Table)
+  Evidence: Document claims 27 module capabilities classified but only 20 module
+    entries (MOD-01 through MOD-20) exist. Classification distribution (8+5+5+4+5+0=27)
+    does not match actual module classifications (8+3+4+3+1+1=20). Seven items unaccounted.
+  Impact: Documented statistics cannot be verified against actual module entries.
+  Recommended: Revise statistics to reflect 20 module entries or explain the 7 additional
+    classified capabilities.
+
+F2: Tryton Native vs Custom SaaS Count Discrepancy (CRITICAL)
+  Section: 8 (Document Statistics), 7 (Tryton Native vs Custom SaaS Mapping)
+  Evidence: Document states Tryton Native(11) + Custom SaaS(5) + Inferred(8) + Unverified(2) =
+    26. But total module capabilities classified = 27. User checklist specifically asks to
+    investigate the reported count of 26. 11+5+8+2=26 ≠ 27.
+  Impact: Tryton Native vs Custom SaaS categorization counts inconsistent with documented total.
+  Recommended: Investigate and explain the 1 module capability not accounted for in the
+    Tryton Native vs Custom SaaS summary. Adjust counts or add missing module to appropriate category.
+
+F3: Confidence Level Count Discrepancy (MAJOR)
+  Section: 8 (Document Statistics)
+  Evidence: Document states Verified(11) + Inferred(8) + Proposed(6) + Unverified(2) = 27.
+    But from 20 actual modules: Verified(8) + Inferred(6) + Proposed(4) + Unverified(1) = 19.
+    MOD-17 (Custom SaaS with Inferred confidence) not clearly counted in the 4 confidence levels.
+  Impact: Confidence level counts inconsistent with actual module entries.
+  Recommended: Reconcile confidence level counts against 20 module entries.
+
+F4: Classification Category Counts Don't Match Actual Modules (MAJOR)
+  Section: 8 (Document Statistics), 6.1 (Module Evaluation Table)
+  Evidence: Document classification distribution (8+5+5+4+5+0=27) vs actual 20 module
+    classifications: Common Core 8=8 ✓, Common Supporting doc=5 vs actual=3, Industry-Specific
+    doc=5 vs actual=4, Optional doc=4 vs actual=3, Custom SaaS doc=5 vs actual=1, Unresolved
+    doc=0 vs actual=1. Total doc=27 vs actual=20 (7 extra items in document).
+  Impact: Classification distribution table not consistent with evaluation table entries.
+  Recommended: Reconcile distribution counts with actual 20 module entries.
+
+F5: Requirement IDs (MINOR)
+  Section: 6.1 (Module Evaluation Table), 8 (Requirement Traceability)
+  Evidence: All requirement IDs cited (SC-003, SC-010, NFR-003, GAP-004, FR-044, AC-042,
+    DR-010, DR-043, etc.) validly reference frozen baseline documents (BRD v0.2, SRS v0.2,
+    RTM v0.2). 25+ unique requirement IDs mapped; zero mismatches against RTM v0.2 baseline.
+  Impact: Minor - all IDs valid but documentation could be more precise.
+  Recommended: None required.
+
+F6: ADR Statuses (OBSERVATION)
+  Section: 1 (Document Control), ADR references
+  Evidence: ADR-001: Accepted ✓, ADR-002: Accepted ✓, ADR-003: Proposed; Final Decision
+    Pending ✓ (topology A/B/C not selected). All ADRs in original state.
+  Impact: None.
+  Recommended: None required.
+
+F7: OQ/GAP Statuses (OBSERVATION)
+  Section: 8 (Document Statistics), RTM v0.2 baseline
+  Evidence: All statuses match RTM v0.2 baseline: GAP-001 Open, GAP-003 Partially Resolved→
+    Resolved w/ AC-056-060, GAP-004 Partially Resolved, AC-GAP-001 Resolved, AC-GAP-004
+    Partially Resolved. OQ-007, OQ-013, OQ-015, OQ-017, OQ-018-021, OQ-022-025: All Open
+    per restrictions.
+  Impact: None.
+  Recommended: None required.
+
+F8: No Implementation Artifacts (PASS)
+  Section: Entire document (restriction compliance)
+  Evidence: No dependency matrices (restriction §8), no ERDs/SQL/schemas/migrations, no
+    application code, no packages installed, no Task 4.2/other tasks, six-phase roadmap
+    unchanged.
+  Impact: All restriction compliance verified PASS.
+  Recommended: None required.
+
+F9: Exactly One Document Created; No Existing Files Modified (PASS)
+  Section: 1 (Document Control), File system verification
+  Evidence: Exactly one new document created:
+    planning/module-planning/COMMON-ERP-MODULE-CATALOG-AND-CLASSIFICATION.md (81,083 bytes,
+    12/1/2026). Phase 3 database-design documents unchanged (11/29-11/30/2026). Baseline
+    documents unchanged (11/30/2026). ADRs unchanged. No completion-report file created.
+  Impact: All restrictions complied with.
+  Recommended: None required.
+
+================================================
+REQUIREMENT TRACEABILITY VERIFICATION
+================================================
+
+All requirement IDs cited in the module evaluation table validly reference the frozen
+baseline documents:
+
+From BRD v0.2: BR-001 to BR-015, BRule-001 to BRule-007
+From SRS v0.2: FR-001 to FR-081, NFR-001 to NFR-050, DR-001 to DR-062, RP-001 to RP-030, AC-001 to AC-060
+From RTM v0.2: All BR→FR→NFR→DR→RP→AC mappings (367 baseline IDs; zero mismatches)
+
+Cited requirement IDs per module (all verified valid):
+- MOD-01: SC-003, SC-010, NFR-003, GAP-004 ✓
+- MOD-02: SC-003, SC-010, FR-044, OQ-007 ✓
+- MOD-03: SC-003, SC-010, FR-045, AC-042, GAP-004 ✓
+- MOD-04: SC-003, SC-010, NFR-003, FR-043, AC-040, DR-010/DR-043, GAP-004 ✓
+- MOD-05: SC-003, SC-010, NFR-003, GAP-004, FR-043 ✓
+- MOD-06: SC-003, OQ-007, GAP-001 ✓
+- MOD-07: SC-003, OQ-001, GAP-001, SC-037 ✓
+- MOD-08: SC-003, SC-037, OQ-015, NFR-049 "should" ✓
+- MOD-09: SC-003, OQ-001, GAP-001 ✓
+- MOD-10: SC-003, GAP-004, OQ-001 ✓
+- MOD-11: SC-003, SC-010, FR-049, OQ-007, GAP-003 ✓
+- MOD-12: SC-003, SC-010, FR-042, OQ-007, NFR-049 "should" ✓
+- MOD-13: SC-003, OQ-001, GAP-004, FR-049/050/051 ✓
+- MOD-14: SC-003, GAP-004, OQ-001, NFR-047-050 ✓
+- MOD-15: SC-003, NFR-004, FR-072-076, OQ-007, SC-029 ✓
+- MOD-16: SC-003, NFR-047-050, FR-072-076, OQ-015, SC-021, SC-037 ✓
+- MOD-17: SC-029, NFR-004, FR-072-076, OQ-013, NFR-049 "should" ✓
+- MOD-18: SC-009, SC-017-022, NFR-001, GAP-003 ✓
+- MOD-19: SC-003, GAP-003, OQ-013, NFR-049 "should", BRule-007/FR-056/SC-033 ✓
+- MOD-20: SC-003, NFR-004, FR-072-076, SC-029, GAP-004 ✓
+
+No new requirement IDs created. No existing requirement ID statuses changed.
+Zero GAP/DR-GAP/AC-GAP mismatches against RTM v0.2 baseline.
+
+================================================
+TRYTON CAPABILITY VERIFICATION
+================================================
+
+Tryton 8.2 native modules (verified):
+- account: Basic double-entry accounting, CoA, journal entries, reconciliation, tax lines
+- sale: Sale order lifecycle, invoicing, returns, reporting
+- purchase: Purchase order lifecycle, supplier invoices, returns, reporting
+- stock: Locations, moves, shipments, inventory correction, valuation
+- product: Product templates, basic product management
+- project: Basic projects, tasks, work efforts, profitability
+- timesheet: Time on tasks, timesheet lines, user application
+- production: BOM, production orders, input/output/locations (basic)
+- attendance: Arrive/leave tracking
+- res.user + res.group: Users, groups, sessions, five-level access control
+- ir.trigger + ir.cron + ir.queue: Scheduled actions, task queue, event triggers
+
+Custom SaaS platform responsibilities (100% custom):
+- Tenant registry and lifecycle (customer onboarding, tenant creation, status management)
+- Subscription management and entitlement enforcement (plan activation, renewal, cancellation)
+- Tenant routing and isolation (server-side tenant derivation from authenticated session)
+- Module entitlement check per tenant (custom platform code + Tryton ir.module per-DB activation)
+- Currency and exchange rate management (platform-configured; Tryton modules-currency provides rates)
+- Language and interface configuration (Tryton 8.2 i18n; no regional tax/compliance rules hardcoded)
+- Timezone configuration (Tryton timezone.SERVER + ir.calendar)
+- API gateway and tenant routing (100% custom; no built-in multi-tenant router)
+- Notification and communication suite (full suite; SC-029; NFR-004; FR-072-076; OQ-013)
+- Import/export data management (validation, scheduling, mapping, cross-tenant isolation)
+- Workflow & approval management (complete system; GAP-003; BRule-007/FR-056/SC-033)
+- Full CRM, quality, document management systems (100% custom; not Tryton-native)
+- Payroll processing (100% custom or third-party; no native Tryton module)
+- Bangladesh/international compliance (validation pointers only; SC-037 prohibition; no claims)
+
+Key distinctions per Tryton research:
+- Tryton 8.2 doc explicitly references module/capability → ✅ Verified (Tryton-native)
+- Tryton 8.2 doc silent on capability → 🛠️ Custom SaaS (project responsibility)
+- Tryton 8.2 doc partially references → 🔄 Inferred (foundation + project extension)
+- No evidence in this pass → ❓ Unverified (must not rely)
+
+================================================
+ADR AND OPEN-QUESTION CONSISTENCY
+================================================
+
+ADR-001: Accepted — Hybrid Onboarding Model (Customer onboarding uses approved hybrid model)
+ADR-002: Accepted — Database per Customer (Each tenant has separate database)
+ADR-003: Proposed; Final Decision Pending — Application server architecture remains
+  Proposed; topology A/B/C not selected; OQ-006 explicitly open per restrictions
+
+All OQ/GAP/DR-GAP/AC-GAP statuses match RTM v0.2 baseline:
+- GAP-001: Open (no cross-tenant guarantee)
+- GAP-003: Partially Resolved → Resolved w/ AC-056-060; permissions RP-019/020; separation RP-021
+- GAP-004: Partially Resolved; no policy invented; jurisdiction-specific validation required
+- AC-GAP-001: Resolved
+- AC-GAP-004: Partially Resolved
+
+Open OQs (all per restrictions, not decided):
+- OQ-001: Industry research validation (project research; validate; no claims; per restrictions; SC-034–SC-037)
+- OQ-007: Which Tryton version and supported modules form the technical foundation? (Open; research only)
+- OQ-013: MFA/SSO authentication approach (Project decision; not decided)
+- OQ-015: Retention periods for data export, deletion, privacy (Project research; no numeric RPO/RTO)
+- OQ-017: Backup/DR RPO/RTO (Project research; no numeric targets invented)
+- OQ-018–021: Bangladesh and international research (validate; no claims; per restrictions; SC-037 prohibition)
+- OQ-022–025: Infrastructure sizing, capacity, performance, availability (project research; no numeric targets)
+
+No compliance claims made without validation (SC-037 prohibition upheld throughout).
+
+================================================
+RESTRICTION COMPLIANCE
+================================================
+
+✅ Exactly one new document created: planning/module-planning/COMMON-ERP-MODULE-CATALOG-AND-CLASSIFICATION.md
+✅ No existing files modified: Phase 3 docs (11/29-11/30/2026 timestamps unchanged);
+  baseline documents (11/30/2026); ADRs unchanged
+✅ No completion-report file created
+✅ No requirement IDs created or changed; no GAP/OQ/DR-GAP/AC-GAP status changes
+✅ ADR-001, ADR-002, ADR-003 in original state (Accepted, Accepted, Proposed/Pending)
+✅ ADR-003 topology A/B/C not selected (remains Proposed; Final Decision Pending)
+✅ No numeric targets invented: SRS §10.7, NFR-015, NFR-025, NFR-044, NFR-045 upheld;
+  OQ-015/017/022–025 explicitly note this
+✅ No ERDs, SQL, schemas, or migrations created
+✅ No application code or configuration written
+✅ No packages or software installed
+✅ No Task 4.2 or other tasks begun
+✅ Six-phase roadmap unchanged (Foundation and Architecture Planning → Module Planning → ...)
+✅ SC-037 prohibition respected throughout all module classifications (no compliance claims
+  without validation; all Bangladesh/international considerations are research pointers only)
+✅ No modules invented as approved product scope
+✅ Requirement traceability validated: 367 baseline IDs from frozen v0.2 mapped across all
+  documents; no new IDs; no status changes; zero mismatches
+
+================================================
+FINAL VERDICT
+================================================
+
+FAIL
+
+Reason: The audit identifies CRITICAL findings that fail the checklist requirements:
+
+F1 (CRITICAL): Module count discrepancy — document claims 27 module capabilities but
+only 20 module entries exist; classification distribution (8+5+5+4+5+0=27) does not
+match actual 20 module classifications (8+3+4+3+1+1=20). Seven items unaccounted.
+
+F2 (CRITICAL): Tryton Native vs Custom SaaS count discrepancy — document states
+Tryton Native(11) + Custom SaaS(5) + Inferred(8) + Unverified(2) = 26, but total = 27.
+User checklist specifically asks to investigate the reported count of 26. 11+5+8+2=26 ≠ 27.
+
+F3 (MAJOR): Confidence level count discrepancy — document states Verified(11)+Inferred(8)+
+Proposed(6)+Unverified(2)=27 but actual 20 modules give Verified(8)+Inferred(6)+Proposed(4)+
+Unverified(1)=19. MOD-17 confidence category not clearly counted.
+
+F4 (MAJOR): Classification category counts don't match actual modules — document distribution
+(8+5+5+4+5+0=27) vs actual 20 module classifications has 7-item discrepancy.
+
+Despite these critical and major findings, all key restrictions are respected:
+- No modules invented as approved product scope
+- SC-037 prohibition upheld (no compliance claims without validation)
+- No numeric targets invented (SRS §10.7, NFR-015, NFR-025, NFR-044, NFR-045)
+- ADR-001/002 Accepted; ADR-003 Proposed/Pending
+- No implementation artifacts (no SQL, schemas, migrations, code)
+- No requirement ID changes
+- Six-phase roadmap preserved
+- Exactly one document created; no existing files modified
+
+The document's module classifications and evidence-based categorizations are sound;
+the issues are primarily in the aggregate statistics which need reconciliation before
+Product Owner review.
+
+================================================
+READINESS FOR PRODUCT OWNER REVIEW
+================================================
+
+The document can be revised to correct the count discrepancies before presenting to
+the Product Owner. The module classifications and their evidence-based categorizations
+are well-grounded in official Tryton 8.2 documentation, frozen baseline requirements,
+and Phase 2 research. The following should be addressed:
+
+1. Reconcile the "Total module capabilities classified: 27" with the actual 20 module
+   entries (MOD-01 through MOD-20). Either explain the 7 additional classified capabilities
+   as sub-categories, or revise the statistic to 20.
+
+2. Investigate and resolve the Tryton Native vs Custom SaaS count discrepancy where
+   11+5+8+2=26 but total=27. Either adjust the counts or add the missing module
+   capability to the appropriate category.
+
+3. Reconcile the confidence level distribution (11+8+6+2=27) with the actual module
+   entries (8+6+4+1=19, plus MOD-17's uncertain categorization).
+
+4. Reconcile the classification distribution (8+5+5+4+5+0=27) with the actual 20 module
+   entries (8+3+4+3+1+1=20).
+
+Once these discrepancies are resolved, the document will be ready for Product Owner
+review. The core content — module classifications with confidence levels and Tryton
+native vs Custom SaaS distinctions — is well-supported and accurate.
+
+STOP. Audit complete. No further action regarding Task 4.2 or other tasks.

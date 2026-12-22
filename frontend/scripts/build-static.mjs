@@ -1,0 +1,131 @@
+import fs from "node:fs";
+import path from "node:path";
+import { execSync } from "node:child_process";
+
+const frontendDir = path.resolve(import.meta.dirname, "..");
+const stageDir = path.join(frontendDir, ".static-stage");
+const outDir = path.join(frontendDir, "out");
+
+if (fs.existsSync(outDir)) {
+  throw new Error(
+    `Refusing to overwrite existing output directory: ${outDir}. Move or remove it first.`
+  );
+}
+
+function safeCleanStage() {
+  if (path.basename(stageDir) !== ".static-stage") {
+    throw new Error(`Unsafe stageDir path: ${stageDir}`);
+  }
+  if (fs.existsSync(stageDir)) {
+    fs.rmSync(stageDir, { recursive: true, force: true });
+  }
+}
+
+function copyFiltered(src, dest) {
+  if (!fs.existsSync(src)) return;
+  const base = path.basename(src);
+  if (base.startsWith(".env") || base === "node_modules" || base === ".git") {
+    return;
+  }
+  const stat = fs.lstatSync(src);
+  if (stat.isDirectory()) {
+    fs.mkdirSync(dest, { recursive: true });
+    for (const entry of fs.readdirSync(src)) {
+      copyFiltered(path.join(src, entry), path.join(dest, entry));
+    }
+  } else {
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.copyFileSync(src, dest);
+  }
+}
+
+safeCleanStage();
+fs.mkdirSync(stageDir, { recursive: true });
+
+try {
+  for (const file of ["package.json", "tsconfig.json", "postcss.config.mjs", "next.config.ts"]) {
+    copyFiltered(path.join(frontendDir, file), path.join(stageDir, file));
+  }
+
+  for (const dir of ["src/components", "src/lib", "src/i18n", "src/types"]) {
+    copyFiltered(path.join(frontendDir, dir), path.join(stageDir, dir));
+  }
+
+  for (const appFile of [
+    "src/app/layout.tsx",
+    "src/app/globals.css",
+    "src/app/page.tsx",
+    "src/app/(public)/layout.tsx",
+    "src/app/(public)/marketplace/page.tsx",
+  ]) {
+    copyFiltered(path.join(frontendDir, appFile), path.join(stageDir, appFile));
+  }
+
+  for (const pubDir of ["about", "products", "contact", "pricing", "onboarding"]) {
+    copyFiltered(
+      path.join(frontendDir, "src/app/(public)", pubDir),
+      path.join(stageDir, "src/app/(public)", pubDir)
+    );
+  }
+
+  // Existing Erasyntech authentication (client-side BFF auth, static-export compatible)
+  copyFiltered(
+    path.join(frontendDir, "src/app/(auth)/login"),
+    path.join(stageDir, "src/app/(auth)/login")
+  );
+
+  // Authenticated app shell, /erp dashboard (post-login target), and Inqilab workspace.
+  // Exclude dynamic assets/[id] segment from static export; assets/detail?id=<id> handles it.
+  copyFiltered(
+    path.join(frontendDir, "src/app/(app)/layout.tsx"),
+    path.join(stageDir, "src/app/(app)/layout.tsx")
+  );
+  copyFiltered(
+    path.join(frontendDir, "src/app/(app)/erp"),
+    path.join(stageDir, "src/app/(app)/erp")
+  );
+  copyFiltered(
+    path.join(frontendDir, "src/app/(app)/workspace/inqilab"),
+    path.join(stageDir, "src/app/(app)/workspace/inqilab")
+  );
+  const dynamicAssetDir = path.join(
+    stageDir,
+    "src/app/(app)/workspace/inqilab/assets/[id]"
+  );
+  if (fs.existsSync(dynamicAssetDir)) {
+    fs.rmSync(dynamicAssetDir, { recursive: true, force: true });
+  }
+
+  // Keep unrelated unimplemented routes as ComingSoonPage.
+  // /login and /erp are now genuinely exported above.
+  for (const route of ["portal", "register"]) {
+    const routeDir = path.join(stageDir, "src/app/(public)", route);
+    fs.mkdirSync(routeDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(routeDir, "page.tsx"),
+      `import { ComingSoonPage } from "@/components/public/ComingSoonPage";\n\nexport default function Page() {\n  return <ComingSoonPage variant="${route}" />;\n}\n`,
+      "utf8"
+    );
+  }
+
+  const nmDir = path.join(frontendDir, "node_modules");
+  const nextBin = path.join(nmDir, "next", "dist", "bin", "next");
+
+  execSync(`"${process.execPath}" "${nextBin}" build`, {
+    cwd: stageDir,
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      NEXT_STATIC_EXPORT: "true",
+      NODE_PATH: nmDir,
+    },
+  });
+
+  const stageOut = path.join(stageDir, "out");
+  if (!fs.existsSync(stageOut)) {
+    throw new Error("Static export did not produce .static-stage/out");
+  }
+  fs.renameSync(stageOut, outDir);
+} finally {
+  safeCleanStage();
+}

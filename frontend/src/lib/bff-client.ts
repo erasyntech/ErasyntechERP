@@ -1,0 +1,524 @@
+export interface BffUser {
+  subject: string;
+  display_name: string;
+  role: string;
+  permissions: string[];
+}
+
+export interface BffContext {
+  tenant_id: string;
+  allowed_tenant_ids?: string[];
+  company_id: number;
+  allowed_company_ids: number[];
+}
+
+export interface BffMfaState {
+  required: boolean;
+  verified: boolean;
+  enrolled?: boolean;
+}
+
+export interface BffSessionResponse {
+  authenticated: boolean;
+  user: BffUser;
+  context: BffContext;
+  entitled_modules?: string[];
+  csrf_token: string;
+  mfa?: BffMfaState;
+}
+
+export interface DashboardSummaryResponse {
+  tenant_id: string;
+  company_id: number;
+  counts: {
+    parties: number | null;
+    products: number | null;
+    invoices: number | null;
+    sales: number | null;
+    purchases: number | null;
+    warehouses: number | null;
+    productions: number | null;
+    projects: number | null;
+  };
+}
+
+export interface PaginatedResponse<T = Record<string, unknown>> {
+  items: T[];
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export interface PublicCmsPageDto {
+  slug: string;
+  locale: "en-US" | "bn-BD";
+  localized_slug: string;
+  title: string;
+  excerpt: string;
+  blocks: Array<Record<string, unknown>>;
+  seo_title: string;
+  seo_description: string;
+  og_image_url: string | null;
+  published_at: string;
+  fallback_locale_used: boolean;
+}
+
+export interface AdminCmsPageDto {
+  id: string;
+  page_type: string;
+  slug: string;
+  status: "DRAFT" | "IN_REVIEW" | "APPROVED" | "PUBLISHED" | "ARCHIVED";
+  version: number;
+  current_revision_id: string | null;
+  published_revision_id: string | null;
+  scheduled_publish_at: string | null;
+  created_by: string;
+  translations: Record<
+    string,
+    {
+      title: string;
+      localized_slug: string;
+      seo_title: string;
+      seo_description: string;
+      completeness_pct: number;
+      translation_status: string;
+      bangla_approved_by: string | null;
+    }
+  >;
+  blocks: Array<Record<string, unknown>>;
+}
+
+export interface CmsLocalizationItemDto {
+  page_id: string;
+  slug: string;
+  status: string;
+  bn_completeness_pct: number;
+  bn_status: string;
+  bangla_approved: boolean;
+}
+
+export interface CmsAuditEventDto {
+  id: string;
+  event_type: string;
+  actor_id: string;
+  actor_role: string;
+  entity_type: string;
+  entity_id: string;
+  outcome: string;
+  detail: Record<string, unknown>;
+  created_at: string;
+}
+
+export class BffApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly correlationId?: string;
+
+  constructor(
+    message: string,
+    status: number,
+    code = "api_error",
+    correlationId?: string
+  ) {
+    super(message);
+    this.name = "BffApiError";
+    this.status = status;
+    this.code = code;
+    this.correlationId = correlationId;
+  }
+}
+
+function readCsrfCookie(): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie
+    .split("; ")
+    .find((row) => row.startsWith("erasyntech_csrf="));
+  return match ? decodeURIComponent(match.split("=")[1] ?? "") : null;
+}
+
+// Browser-side BFF base URL. Unset by default (relative paths: local dev
+// via Next rewrites, or same-origin proxies). Set NEXT_PUBLIC_BFF_URL at
+// Pages build time to call a hosted BFF (e.g. Render) cross-origin; the
+// Pages preview behavior is unchanged when it is not set.
+export function buildBffUrl(path: string): string {
+  if (path.startsWith("http://") || path.startsWith("https://")) {
+    return path;
+  }
+  const base = (process.env.NEXT_PUBLIC_BFF_URL ?? "").replace(/\/+$/, "");
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${base}${normalizedPath}`;
+}
+
+export async function bffFetch<T>(
+  path: string,
+  init: RequestInit = {}
+): Promise<T> {
+  const method = (init.method || "GET").toUpperCase();
+  const headers = new Headers(init.headers);
+  if (!headers.has("Content-Type") && init.body && !(init.body instanceof FormData)) {
+    headers.set("Content-Type", "application/json");
+  }
+  if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
+    const csrf = readCsrfCookie();
+    if (csrf && !headers.has("X-CSRF-Token")) {
+      headers.set("X-CSRF-Token", csrf);
+    }
+  }
+
+  const url = buildBffUrl(path);
+  const res = await fetch(url, {
+    ...init,
+    headers,
+    credentials: "include",
+  });
+
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    let code = "api_error";
+    let correlationId: string | undefined;
+    try {
+      const payload = (await res.json()) as {
+        detail?: string;
+        message?: string;
+        error?: string;
+        correlation_id?: string;
+      };
+      message = payload.message || payload.detail || message;
+      code = payload.error || code;
+      correlationId = payload.correlation_id;
+    } catch {
+      // ignore non-JSON error body
+    }
+    throw new BffApiError(message, res.status, code, correlationId);
+  }
+
+  return (await res.json()) as T;
+}
+
+export const bffApi = {
+  login: (email: string, password: string) =>
+    bffFetch<BffSessionResponse>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  logout: () =>
+    bffFetch<{ logged_out: boolean }>("/api/v1/auth/logout", {
+      method: "POST",
+    }),
+  me: () => bffFetch<BffSessionResponse>("/api/v1/auth/me"),
+  switchCompany: (company_id: number) =>
+    bffFetch<{ company_id: number }>("/api/v1/context/company", {
+      method: "POST",
+      body: JSON.stringify({ company_id }),
+    }),
+  switchTenant: (tenant_id: string) =>
+    bffFetch<{ tenant_id: string; company_id: number }>(
+      "/api/v1/context/tenant",
+      {
+        method: "POST",
+        body: JSON.stringify({ tenant_id }),
+      }
+    ),
+  mfaEnroll: () =>
+    bffFetch<{ otpauth_uri: string; secret: string; issuer: string }>(
+      "/api/v1/auth/mfa/enroll",
+      { method: "POST" }
+    ),
+  mfaEnrollConfirm: (code: string) =>
+    bffFetch<{ mfa_verified: boolean; recovery_codes: string[] }>(
+      "/api/v1/auth/mfa/enroll/confirm",
+      {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      }
+    ),
+  mfaVerify: (code: string) =>
+    bffFetch<{ mfa_verified: boolean }>("/api/v1/auth/mfa/verify", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+  mfaRecover: (recovery_code: string) =>
+    bffFetch<{ mfa_verified: boolean; remaining_recovery_codes: number }>(
+      "/api/v1/auth/mfa/recover",
+      {
+        method: "POST",
+        body: JSON.stringify({ recovery_code }),
+      }
+    ),
+  getDashboardSummary: () =>
+    bffFetch<DashboardSummaryResponse>("/api/v1/dashboard/summary"),
+  listEndpoint: (endpoint: string, offset = 0, limit = 25) =>
+    bffFetch<PaginatedResponse>(
+      `${endpoint}?offset=${encodeURIComponent(offset)}&limit=${encodeURIComponent(limit)}`
+    ),
+  createParty: (name: string, city?: string) =>
+    bffFetch<{ id: number; name: string }>("/api/v1/organization/parties", {
+      method: "POST",
+      body: JSON.stringify({ name, city: city || null }),
+    }),
+  cms: {
+    listPages: (offset = 0, limit = 25) =>
+      bffFetch<PaginatedResponse<AdminCmsPageDto>>(
+        `/api/v1/admin/cms/pages?offset=${offset}&limit=${limit}`
+      ),
+    createPage: (payload: {
+      page_type: string;
+      slug: string;
+      title_en: string;
+      blocks: Array<Record<string, unknown>>;
+      seo_title_en?: string;
+      seo_description_en?: string;
+    }) =>
+      bffFetch<AdminCmsPageDto>("/api/v1/admin/cms/pages", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    submitReview: (pageId: string) =>
+      bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${pageId}/submit-review`, {
+        method: "POST",
+      }),
+    approvePage: (pageId: string, note = "") =>
+      bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${pageId}/approve`, {
+        method: "POST",
+        body: JSON.stringify({ note }),
+      }),
+    publishPage: (pageId: string, publish_locales: string[] = ["en-US"], scheduled_publish_at?: string) =>
+      bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${pageId}/publish`, {
+        method: "POST",
+        body: JSON.stringify({ publish_locales, scheduled_publish_at: scheduled_publish_at || null }),
+      }),
+    emergencyUnpublish: (pageId: string, reason: string) =>
+      bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${pageId}/emergency-unpublish`, {
+        method: "POST",
+        body: JSON.stringify({ reason }),
+      }),
+    createPreviewToken: (pageId: string) =>
+      bffFetch<{ token: string; expires_at: string }>(
+        `/api/v1/admin/cms/pages/${pageId}/preview-token`,
+        { method: "POST" }
+      ),
+    localizationCompleteness: () =>
+      bffFetch<PaginatedResponse<CmsLocalizationItemDto>>(
+        "/api/v1/admin/cms/localization/completeness"
+      ),
+    listAudit: () =>
+      bffFetch<PaginatedResponse<CmsAuditEventDto>>("/api/v1/admin/cms/audit"),
+  },
+  inqilab: {
+    listProducts: (offset = 0, limit = 50) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/products?offset=${offset}&limit=${limit}`
+      ),
+    listUoms: (offset = 0, limit = 50) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/uoms?offset=${offset}&limit=${limit}`
+      ),
+    createProduct: (payload: {
+      name: string;
+      code?: string | null;
+      list_price?: string;
+      default_uom_id: number;
+    }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/products", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    listLocations: (offset = 0, limit = 50) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/inventory/locations?offset=${offset}&limit=${limit}`
+      ),
+    listMoves: (offset = 0, limit = 50) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/inventory/moves?offset=${offset}&limit=${limit}`
+      ),
+    createInventoryCount: (payload: { location_id: number; lines: Array<{ product_id: number; quantity: number }> }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/inventory/counts", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    confirmInventoryCount: (inventoryId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/counts/${inventoryId}/confirm`, {
+        method: "POST",
+      }),
+    createShipment: (payload: {
+      kind: "in" | "out" | "internal";
+      from_location_id: number;
+      to_location_id: number;
+      moves: Array<{ product_id: number; quantity: number }>;
+    }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/inventory/shipments", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    listCategories: (offset = 0, limit = 100) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/assets/categories?offset=${offset}&limit=${limit}`
+      ),
+    createCategory: (payload: { name: string; code: string; description?: string | null }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/assets/categories", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    listAssets: (params: Record<string, string | number | undefined> = {}) => {
+      const qs = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== "") qs.set(k, String(v));
+      });
+      return bffFetch<PaginatedResponse<Record<string, unknown>>>(`/api/v1/assets?${qs.toString()}`);
+    },
+    getAsset: (assetId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}`),
+    createAsset: (payload: {
+      name: string;
+      category_id: number;
+      location_id: number;
+      serial_number?: string | null;
+      brand?: string | null;
+      model_name?: string | null;
+      purchase_reference?: string | null;
+      purchase_date?: string | null;
+      description?: string | null;
+    }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/assets", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    transitionAsset: (assetId: number, action: "activate" | "retire" | "dispose") =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/transitions/${action}`, {
+        method: "POST",
+      }),
+    listEmployees: (offset = 0, limit = 100) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/assets/employees?offset=${offset}&limit=${limit}`
+      ),
+    getAssetHistory: (assetId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/history`),
+    listAssignments: (assetId: number) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(`/api/v1/assets/${assetId}/assignments`),
+    createAssignment: (
+      assetId: number,
+      payload: { employee_id: number; effective_date: string; location_id?: number; notes?: string; auto_approve?: boolean }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/assignments`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    approveAssignment: (assignmentId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/assignments/${assignmentId}/approve`, { method: "POST" }),
+    rejectAssignment: (assignmentId: number, reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/assignments/${assignmentId}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason || null }),
+      }),
+    returnAssignment: (assignmentId: number, payload: { return_date: string; location_id?: number; notes?: string }) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/assignments/${assignmentId}/return`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    listTransfers: (assetId: number) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(`/api/v1/assets/${assetId}/transfers`),
+    createTransfer: (
+      assetId: number,
+      payload: {
+        to_employee_id?: number | null;
+        to_location_id?: number | null;
+        effective_date: string;
+        reason?: string | null;
+        auto_approve?: boolean;
+      }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/transfers`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    approveTransfer: (transferId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/transfers/${transferId}/approve`, { method: "POST" }),
+    rejectTransfer: (transferId: number, reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/transfers/${transferId}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason || null }),
+      }),
+    listMaintenance: (assetId: number) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(`/api/v1/assets/${assetId}/maintenance`),
+    createMaintenance: (
+      assetId: number,
+      payload: {
+        maintenance_type: string;
+        title: string;
+        start_date: string;
+        expected_completion_date?: string | null;
+        technician_name?: string | null;
+        operational_cost?: string | null;
+        description?: string | null;
+      }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/maintenance`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    approveMaintenance: (maintenanceId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/maintenance/${maintenanceId}/approve`, { method: "POST" }),
+    rejectMaintenance: (maintenanceId: number, reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/maintenance/${maintenanceId}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason || null }),
+      }),
+    startMaintenance: (maintenanceId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/maintenance/${maintenanceId}/start`, { method: "POST" }),
+    completeMaintenance: (
+      maintenanceId: number,
+      payload: { actual_completion_date: string; operational_cost?: string | null; notes?: string | null }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/maintenance/${maintenanceId}/complete`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    cancelMaintenance: (maintenanceId: number, reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/maintenance/${maintenanceId}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason || null }),
+      }),
+    runReport: (reportKey: string, params: Record<string, string | number | undefined> = {}) => {
+      const qs = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== "") qs.set(k, String(v));
+      });
+      return bffFetch<Record<string, unknown>>(`/api/v1/assets/reports/${reportKey}?${qs.toString()}`);
+    },
+    exportReportUrl: (reportKey: string, format: "csv" | "xlsx", params: Record<string, string | number | undefined> = {}) => {
+      const qs = new URLSearchParams({ format });
+      Object.entries(params).forEach(([k, v]) => {
+        if (v !== undefined && v !== "") qs.set(k, String(v));
+      });
+      return buildBffUrl(`/api/v1/assets/reports/${reportKey}/export?${qs.toString()}`);
+    },
+    listAttachments: (assetId: number, includeArchived = false) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/assets/${assetId}/attachments?include_archived=${includeArchived}`
+      ),
+    listMaintenanceAttachments: (maintenanceId: number) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/assets/maintenance/${maintenanceId}/attachments`
+      ),
+    uploadAttachment: (assetId: number, formData: FormData) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/attachments`, {
+        method: "POST",
+        body: formData,
+      }),
+    downloadAttachmentUrl: (attachmentId: number) =>
+      buildBffUrl(`/api/v1/assets/attachments/${attachmentId}/download`),
+    createSignedAttachmentUrl: (attachmentId: number, expiresIn = 60) =>
+      bffFetch<{ attachment_id: number; signed_url: string; expires_in: number }>(
+        `/api/v1/assets/attachments/${attachmentId}/signed-url?expires_in=${expiresIn}`,
+        { method: "POST" }
+      ),
+    deleteAttachment: (attachmentId: number, archiveOnly = false, reason?: string) => {
+      const qs = new URLSearchParams({ archive_only: String(archiveOnly) });
+      if (reason) qs.set("reason", reason);
+      return bffFetch<Record<string, unknown>>(
+        `/api/v1/assets/attachments/${attachmentId}?${qs.toString()}`,
+        { method: "DELETE" }
+      );
+    },
+  },
+};
