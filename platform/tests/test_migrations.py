@@ -16,6 +16,9 @@ def test_core_migration_is_recorded(conn: psycopg.Connection) -> None:
         "003_correct_module_mapping_status",
         "004_tenant_provisioning_attempts",
         "005_seed_inqilab_asset",
+        "006_bff_runtime_state",
+        "007_durable_security_audit",
+        "008_encrypted_mfa_secrets",
     ]
 
 

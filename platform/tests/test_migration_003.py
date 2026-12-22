@@ -33,6 +33,9 @@ ALL_MIGRATIONS = [
     "003_correct_module_mapping_status",
     "004_tenant_provisioning_attempts",
     "005_seed_inqilab_asset",
+    "006_bff_runtime_state",
+    "007_durable_security_audit",
+    "008_encrypted_mfa_secrets",
 ]
 PRE_003_MIGRATIONS = ALL_MIGRATIONS[:2]
 
@@ -197,6 +200,9 @@ def test_upgrade_corrects_nine_rows_and_preserves_grants(pre_003_dsn: str) -> No
             "003_correct_module_mapping_status",
             "004_tenant_provisioning_attempts",
             "005_seed_inqilab_asset",
+            "006_bff_runtime_state",
+            "007_durable_security_audit",
+            "008_encrypted_mfa_secrets",
         ]
 
     with psycopg.connect(pre_003_dsn, row_factory=dict_row) as connection:
@@ -266,6 +272,9 @@ def test_rerunning_migrations_changes_nothing(pre_003_dsn: str) -> None:
             "003_correct_module_mapping_status",
             "004_tenant_provisioning_attempts",
             "005_seed_inqilab_asset",
+            "006_bff_runtime_state",
+            "007_durable_security_audit",
+            "008_encrypted_mfa_secrets",
         ]
 
     with psycopg.connect(pre_003_dsn, row_factory=dict_row) as connection:
