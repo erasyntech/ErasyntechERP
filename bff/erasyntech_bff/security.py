@@ -49,6 +49,7 @@ class Permission(str, Enum):
     PARTY_WRITE = "party:write"
     PRODUCT_READ = "product:read"
     PRODUCT_WRITE = "product:write"
+    PRODUCT_CONSUMABLE_CREATE = "product:consumable:create"
     ACCOUNTING_READ = "accounting:read"
     ACCOUNTING_WRITE = "accounting:write"
     INVENTORY_READ = "inventory:read"
@@ -133,6 +134,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.DASHBOARD_READ,
             Permission.COMPANY_READ,
             Permission.PRODUCT_READ,
+            Permission.PRODUCT_CONSUMABLE_CREATE,
             Permission.INVENTORY_READ,
             Permission.INVENTORY_WRITE,
             Permission.ASSET_READ,

@@ -1034,7 +1034,7 @@ def create_bff_app(
     def create_product(
         body: ConsumableProductCreateRequest,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.PRODUCT_WRITE, mod_id="MOD-05")
+            require_access(Permission.PRODUCT_CONSUMABLE_CREATE, mod_id="MOD-05")
         ),
     ) -> dict[str, Any]:
         result = tryton.create_consumable_product(

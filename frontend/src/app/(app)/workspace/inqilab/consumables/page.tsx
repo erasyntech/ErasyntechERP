@@ -115,7 +115,8 @@ export default function InqilabConsumablesPage() {
     }
   };
 
-  const canWrite = hasPermission("inventory:write");
+  const canCreateConsumable = hasPermission("product:consumable:create");
+  const canWriteInventory = hasPermission("inventory:write");
 
   return (
     <InqilabWorkspaceShell
@@ -131,9 +132,10 @@ export default function InqilabConsumablesPage() {
         }}
       />
 
-      {canWrite && (
+      {(canCreateConsumable || canWriteInventory) && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <InqilabCard>
+          {canCreateConsumable && (
+            <InqilabCard>
             <h2 className="mb-3 text-sm font-semibold text-[#111827]">
               Add Consumable Product
             </h2>
@@ -185,8 +187,10 @@ export default function InqilabConsumablesPage() {
               </div>
             </form>
           </InqilabCard>
+          )}
 
-          <InqilabCard>
+          {canWriteInventory && (
+            <InqilabCard>
             <h2 className="mb-3 text-sm font-semibold text-[#111827]">
               Record Stock Shipment
             </h2>
@@ -258,6 +262,7 @@ export default function InqilabConsumablesPage() {
               </div>
             </form>
           </InqilabCard>
+          )}
         </div>
       )}
 
