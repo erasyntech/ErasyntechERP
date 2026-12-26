@@ -275,6 +275,16 @@ _INQILAB_MANAGER_PERMISSIONS = frozenset(
         Permission.ASSET_ATTACH_READ,
         Permission.ASSET_ATTACH_UPLOAD,
         Permission.ASSET_ATTACH_DELETE,
+        Permission.PROCUREMENT_READ,
+        Permission.PROCUREMENT_WRITE,
+        Permission.PROCUREMENT_APPROVE,
+        Permission.STOCK_ADJUST_REQUEST,
+        Permission.STOCK_ADJUST_APPROVE,
+        Permission.ASSET_INSPECT,
+        Permission.ASSET_DISPOSE_REQUEST,
+        Permission.ASSET_DISPOSE_APPROVE,
+        Permission.ACTIVITY_LOG_READ,
+        Permission.REPORT_SCHEDULE,
     }
 )
 
@@ -920,6 +930,16 @@ def test_existing_inqilab_tenant_isolation_intact() -> None:
             Permission.ASSET_ATTACH_READ,
             Permission.ASSET_ATTACH_UPLOAD,
             Permission.ASSET_ATTACH_DELETE,
+            Permission.PROCUREMENT_READ,
+            Permission.PROCUREMENT_WRITE,
+            Permission.PROCUREMENT_APPROVE,
+            Permission.STOCK_ADJUST_REQUEST,
+            Permission.STOCK_ADJUST_APPROVE,
+            Permission.ASSET_INSPECT,
+            Permission.ASSET_DISPOSE_REQUEST,
+            Permission.ASSET_DISPOSE_APPROVE,
+            Permission.ACTIVITY_LOG_READ,
+            Permission.REPORT_SCHEDULE,
         }
     )
     perms = ROLE_PERMISSIONS["inqilab_manager"]

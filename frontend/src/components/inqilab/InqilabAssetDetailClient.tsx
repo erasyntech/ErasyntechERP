@@ -11,6 +11,7 @@ import {
   InqilabFeedbackBanner,
   InqilabStatusBadge,
 } from "@/components/inqilab/InqilabPrimitives";
+import { InqilabAssetLifecycleExtras } from "@/components/inqilab/InqilabAssetLifecycleExtras";
 import { InqilabWorkspaceShell } from "@/components/inqilab/InqilabWorkspaceShell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
 import { bffApi } from "@/lib/bff-client";
@@ -422,6 +423,7 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
               )}
             </InqilabCard>
           </div>
+          {isValidId && <InqilabAssetLifecycleExtras assetId={assetId} />}
         </>
       ) : null}
     </InqilabWorkspaceShell>
