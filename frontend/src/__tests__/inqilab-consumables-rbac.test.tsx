@@ -31,10 +31,12 @@ vi.mock("@/components/auth/AuthContext", () => ({
   }),
 }));
 
+const mockListProducts = vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 50 });
+
 vi.mock("@/lib/bff-client", () => ({
   bffApi: {
     inqilab: {
-      listProducts: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 50 }),
+      listProducts: (...args: unknown[]) => mockListProducts(...args),
       listUoms: vi.fn().mockResolvedValue({ items: [{ id: 1, name: "Unit" }], total: 1, offset: 0, limit: 50 }),
       listLocations: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 50 }),
       listMoves: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 25 }),
@@ -55,6 +57,7 @@ function renderPage() {
 describe("INQILAB-RBAC-FIX-01 consumables form permission gating", () => {
   beforeEach(() => {
     permissionsRef.current = new Set<string>();
+    mockListProducts.mockResolvedValue({ items: [], total: 0, offset: 0, limit: 50 });
   });
 
   it("shows Add Consumable Product only with product:consumable:create and Stock Shipment only with inventory:write", async () => {
@@ -89,5 +92,30 @@ describe("INQILAB-RBAC-FIX-01 consumables form permission gating", () => {
     await waitFor(() => expect(screen.getByText(/Consumable Products/)).toBeInTheDocument());
     expect(screen.queryByText("Add Consumable Product")).not.toBeInTheDocument();
     expect(screen.queryByText("Record Stock Shipment")).not.toBeInTheDocument();
+  });
+
+  it("renders rec_name fallback in both table and shipment dropdown when name is missing", async () => {
+    permissionsRef.current = new Set([
+      "product:read",
+      "inventory:read",
+      "product:consumable:create",
+      "inventory:write",
+    ]);
+    mockListProducts.mockResolvedValueOnce({
+      items: [{ id: 1, code: "TON-01", rec_name: "Laser Toner Cartridge", type: "goods" }],
+      total: 1,
+      offset: 0,
+      limit: 50,
+    });
+
+    renderPage();
+    await waitFor(() => {
+      const matches = screen.getAllByText("Laser Toner Cartridge");
+      expect(matches.length).toBeGreaterThanOrEqual(2);
+    });
+    expect(screen.queryByText("undefined")).not.toBeInTheDocument();
+    const productSelect = screen.getByLabelText("Product");
+    expect(productSelect).toHaveTextContent("Laser Toner Cartridge");
+    expect(productSelect).not.toHaveTextContent("undefined");
   });
 });

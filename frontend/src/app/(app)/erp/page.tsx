@@ -136,6 +136,17 @@ export default function ErpDashboardPage() {
           ? ("success" as const)
           : ("warning" as const);
 
+    const isInqilabInventorySession =
+      status === "authenticated" &&
+      session !== null &&
+      (isModuleEntitled("inqilab_asset") === true ||
+        session.user.role === "inqilab_manager" ||
+        session.user.role === "inqilab_read_only");
+    const tileHref =
+      modId === "inventory" && isInqilabInventorySession
+        ? "/workspace/inqilab"
+        : nav.href;
+
     return {
       id: modId,
       title: nav.label,
@@ -146,7 +157,7 @@ export default function ErpDashboardPage() {
       statusTone,
       metricValue,
       metricLabel,
-      href: nav.href,
+      href: tileHref,
       actionLabel: "Open Module",
     };
   });
