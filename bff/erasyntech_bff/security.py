@@ -66,6 +66,16 @@ class Permission(str, Enum):
     ASSET_ATTACH_READ = "asset:attachment:read"
     ASSET_ATTACH_UPLOAD = "asset:attachment:upload"
     ASSET_ATTACH_DELETE = "asset:attachment:delete"
+    ASSET_INSPECT = "asset:inspect"
+    ASSET_DISPOSE_REQUEST = "asset:dispose:request"
+    ASSET_DISPOSE_APPROVE = "asset:dispose:approve"
+    PROCUREMENT_READ = "procurement:read"
+    PROCUREMENT_WRITE = "procurement:write"
+    PROCUREMENT_APPROVE = "procurement:approve"
+    STOCK_ADJUST_REQUEST = "stock:adjust:request"
+    STOCK_ADJUST_APPROVE = "stock:adjust:approve"
+    ACTIVITY_LOG_READ = "activity_log:read"
+    REPORT_SCHEDULE = "report:schedule"
     SALE_READ = "sale:read"
     SALE_WRITE = "sale:write"
     PURCHASE_READ = "purchase:read"
@@ -84,6 +94,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.DASHBOARD_READ,
             Permission.COMPANY_READ,
             Permission.ADMIN_USERS_READ,
+            Permission.ACTIVITY_LOG_READ,
         }
     ),
     "tenant_admin": frozenset(Permission),
@@ -149,6 +160,16 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.ASSET_ATTACH_READ,
             Permission.ASSET_ATTACH_UPLOAD,
             Permission.ASSET_ATTACH_DELETE,
+            Permission.ASSET_INSPECT,
+            Permission.ASSET_DISPOSE_REQUEST,
+            Permission.ASSET_DISPOSE_APPROVE,
+            Permission.PROCUREMENT_READ,
+            Permission.PROCUREMENT_WRITE,
+            Permission.PROCUREMENT_APPROVE,
+            Permission.STOCK_ADJUST_REQUEST,
+            Permission.STOCK_ADJUST_APPROVE,
+            Permission.ACTIVITY_LOG_READ,
+            Permission.REPORT_SCHEDULE,
         }
     ),
 }

@@ -1610,6 +1610,9 @@ def create_bff_app(
         )
         return result
 
+    from .expansion_routes import create_expansion_router
+    app.include_router(create_expansion_router(require_access=require_access))
+
     @app.get("/api/v1/assets/{asset_id}")
     def get_physical_asset(
         asset_id: int,
