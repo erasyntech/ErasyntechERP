@@ -114,3 +114,45 @@ def test_routing_store_delegates_by_scheme(tmp_path: Path, monkeypatch) -> None:
         store.retrieve("secretsmanager://erasyntech/prod/tenant-a")
     with pytest.raises(ValidationError):
         store.retrieve("plaintext-secret")
+
+
+@pytest.mark.parametrize("env_name", ["production", "prod", "staging"])
+def test_build_secret_store_environment_backend_in_hosted_envs(
+    env_name: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("ERASYNTECH_SECRET_BACKEND", "environment")
+    monkeypatch.delenv("ERASYNTECH_AWS_REGION", raising=False)
+    monkeypatch.setenv("INQILAB_SUPABASE_DB_PASSWORD", SENTINEL_SECRET)
+
+    store = build_secret_store(env_name, file_dir=tmp_path / "secrets")
+    assert isinstance(store, EnvironmentSecretStore)
+    assert store.retrieve("env://INQILAB_SUPABASE_DB_PASSWORD") == SENTINEL_SECRET
+    assert SENTINEL_SECRET not in repr(store)
+
+    # file:// and secretsmanager:// are rejected by the environment-only backend
+    with pytest.raises(SecretStoreError, match="env://"):
+        store.retrieve("file:///tmp/any.secret")
+    with pytest.raises(SecretStoreError, match="env://"):
+        store.retrieve("secretsmanager://erasyntech/prod/tenant-a")
+
+    # Immutable from application
+    with pytest.raises(SecretStoreError, match="operator-injected"):
+        store.create(SENTINEL_SECRET)
+    with pytest.raises(SecretStoreError, match="operator-injected"):
+        store.rotate("env://INQILAB_SUPABASE_DB_PASSWORD", SENTINEL_SECRET)
+
+    # Missing or empty env var fails closed
+    monkeypatch.delenv("INQILAB_SUPABASE_DB_PASSWORD", raising=False)
+    with pytest.raises(SecretStoreError, match="is not set"):
+        store.retrieve("env://INQILAB_SUPABASE_DB_PASSWORD")
+    monkeypatch.setenv("INQILAB_SUPABASE_DB_PASSWORD", "")
+    with pytest.raises(SecretStoreError, match="is not set"):
+        store.retrieve("env://INQILAB_SUPABASE_DB_PASSWORD")
+
+
+def test_build_secret_store_rejects_unknown_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ERASYNTECH_SECRET_BACKEND", "vault")
+    with pytest.raises(SecretStoreError, match="ERASYNTECH_SECRET_BACKEND"):
+        build_secret_store("production")
+    with pytest.raises(SecretStoreError, match="Unsupported ERASYNTECH_SECRET_BACKEND"):
+        build_secret_store("development")

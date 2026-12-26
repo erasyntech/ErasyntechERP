@@ -578,14 +578,16 @@ def build_secret_store(
     """Fail-closed SecretStore factory (D-04, OQ-014).
 
     Production and staging environments NEVER silently fall back to
-    ``FileSecretStore``. They require explicit ``secretsmanager`` backend
-    configuration and ``ERASYNTECH_AWS_REGION``.
+    ``FileSecretStore``. They require explicit ``ERASYNTECH_SECRET_BACKEND``
+    configuration set to either:
 
-    The returned store routes by reference scheme: ``env://`` always resolves
-    via the process environment (operator-injected, e.g. Render dashboard),
-    ``file://`` is available outside production/staging only, and
-    ``secretsmanager://`` requires the AWS backend above. Child stores are
-    built lazily (file) so env-only runtimes need no secret directory.
+    - ``environment``: read-only ``EnvironmentSecretStore`` resolving only
+      ``env://VARIABLE_NAME`` references (no AWS credentials required).
+    - ``secretsmanager``: ``AwsSecretsManagerStore`` (requires explicit
+      ``ERASYNTECH_AWS_REGION``).
+
+    ``file`` is available outside production/staging only. Unknown backend
+    values are rejected fail-closed.
     """
     env_name = (environment or os.environ.get("ERASYNTECH_ENV", "development")).strip().lower()
     backend = os.environ.get("ERASYNTECH_SECRET_BACKEND", "").strip().lower()
@@ -595,16 +597,27 @@ def build_secret_store(
             raise SecretStoreError(
                 "FileSecretStore is prohibited in production/staging environments (OQ-014)"
             )
-        if backend != "secretsmanager":
-            raise SecretStoreError(
-                "Production/staging requires explicit ERASYNTECH_SECRET_BACKEND=secretsmanager (OQ-014)"
-            )
-        aws_store = AwsSecretsManagerStore.from_env(client=aws_client)
-        return SchemeRoutingSecretStore(aws_store=aws_store, _default_store=aws_store)
+        if backend == "environment":
+            return EnvironmentSecretStore()
+        if backend == "secretsmanager":
+            aws_store = AwsSecretsManagerStore.from_env(client=aws_client)
+            return SchemeRoutingSecretStore(aws_store=aws_store, _default_store=aws_store)
+        raise SecretStoreError(
+            "Production/staging requires explicit ERASYNTECH_SECRET_BACKEND=environment "
+            "or ERASYNTECH_SECRET_BACKEND=secretsmanager (OQ-014)"
+        )
+
+    if backend == "environment":
+        return EnvironmentSecretStore()
 
     if backend == "secretsmanager":
         aws_store = AwsSecretsManagerStore.from_env(client=aws_client)
         return SchemeRoutingSecretStore(aws_store=aws_store, _default_store=aws_store)
+
+    if backend not in {"", "file"}:
+        raise SecretStoreError(
+            f"Unsupported ERASYNTECH_SECRET_BACKEND value '{backend}' (OQ-014)"
+        )
 
     def _make_file_store() -> FileSecretStore:
         raw_dir = file_dir

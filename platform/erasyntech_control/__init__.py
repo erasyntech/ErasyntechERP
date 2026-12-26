@@ -11,6 +11,7 @@ See ADR-002 (Accepted) and ``sql/001_control_db_core.sql`` for scope notes.
 """
 
 from .admin import PlatformAdminService, TenantDetail, TenantOverview
+from .adoption import AdoptionVerificationResult, ExistingDatabaseAdoptionService
 from .config import ControlDatabaseConfig
 from .entitlements import (
     AccessDenialReason,
@@ -116,6 +117,7 @@ __all__ = [
     "AUDIT_RETENTION_DAYS",
     "AccessDenialReason",
     "ActivationState",
+    "AdoptionVerificationResult",
     "AuthenticatedPrincipal",
     "AwsSecretsManagerStore",
     "COUNTRY_LOCALIZATION_PACKS",
@@ -136,6 +138,7 @@ __all__ = [
     "EntitlementService",
     "EntitlementSource",
     "EnvironmentSecretStore",
+    "ExistingDatabaseAdoptionService",
     "FileSecretStore",
     "HealthcareResearchOnlyError",
     "InvalidTransitionError",
