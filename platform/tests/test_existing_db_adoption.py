@@ -138,7 +138,7 @@ def test_verify_existing_connection_success_and_optional_activation() -> None:
     def _connector(conninfo, **kwargs):
         captured["conninfo"] = conninfo
         captured["kwargs"] = kwargs
-        return _FakeTenantDbConn((1, "postgres", "postgres.nqtijpxyzbgwnbesdiih"))
+        return _FakeTenantDbConn((1, "postgres", "postgres"))
 
     service, repo, tenants, _ = _make_service(connector=_connector)
     result = service.verify_existing_connection(
@@ -147,10 +147,12 @@ def test_verify_existing_connection_success_and_optional_activation() -> None:
         expected_port=5432,
         expected_database_name="postgres",
         expected_db_user="postgres.nqtijpxyzbgwnbesdiih",
+        expected_db_role="postgres",
         activate_connection=False,
     )
     assert result.verified_database == "postgres"
-    assert result.verified_user == "postgres.nqtijpxyzbgwnbesdiih"
+    assert result.verified_user == "postgres"
+    assert repo.conn.db_user == "postgres.nqtijpxyzbgwnbesdiih"
     assert result.connection_activated is False
     assert repo.verified_called is True
     assert repo.conn.status is ConnectionStatus.MAINTENANCE
@@ -166,11 +168,29 @@ def test_verify_existing_connection_success_and_optional_activation() -> None:
         service.activate_verified_tenant(operator, TENANT_ID)
 
     # Now verify + activate connection, then activate tenant
-    result2 = service.verify_existing_connection(TENANT_ID, activate_connection=True)
+    result2 = service.verify_existing_connection(
+        TENANT_ID, expected_db_role="postgres", activate_connection=True
+    )
     assert result2.connection_activated is True
     assert repo.conn.status is ConnectionStatus.ACTIVE
     activated = service.activate_verified_tenant(operator, TENANT_ID)
     assert activated.status is TenantStatus.ACTIVE
+
+
+def test_verify_existing_connection_preserves_legacy_role_check() -> None:
+    service, repo, _, _ = _make_service(
+        connector=lambda *a, **kw: _FakeTenantDbConn(
+            (1, "postgres", "postgres.nqtijpxyzbgwnbesdiih")
+        )
+    )
+
+    result = service.verify_existing_connection(TENANT_ID)
+
+    assert result.verified_user == "postgres.nqtijpxyzbgwnbesdiih"
+    assert repo.conn.db_user == "postgres.nqtijpxyzbgwnbesdiih"
+    assert repo.verified_called is True
+
+
 
 
 def test_invalid_password_redacted_and_not_marked_verified() -> None:
@@ -196,8 +216,8 @@ def test_wrong_database_name_and_user_fail_closed() -> None:
     svc_usr, repo_usr, _, _ = _make_service(
         connector=lambda *a, **kw: _FakeTenantDbConn((1, "postgres", "wrong_user"))
     )
-    with pytest.raises(ProvisioningError, match="user mismatch"):
-        svc_usr.verify_existing_connection(TENANT_ID)
+    with pytest.raises(ProvisioningError, match="role mismatch"):
+        svc_usr.verify_existing_connection(TENANT_ID, expected_db_role="postgres")
     assert repo_usr.verified_called is False
 
 
@@ -274,9 +294,9 @@ def test_activation_requires_permission_and_normal_provisioning_intact() -> None
 
 
 def test_probe_uses_explicit_read_only_transaction_and_rollback() -> None:
-    probe_conn = _FakeTenantDbConn((1, "postgres", "postgres.nqtijpxyzbgwnbesdiih"))
+    probe_conn = _FakeTenantDbConn((1, "postgres", "postgres"))
     service, repo, _, _ = _make_service(connector=lambda *a, **kw: probe_conn)
-    service.verify_existing_connection(TENANT_ID)
+    service.verify_existing_connection(TENANT_ID, expected_db_role="postgres")
     assert probe_conn.queries[0] == "BEGIN READ ONLY"
     assert probe_conn.queries[1] == "SELECT 1, current_database(), current_user"
     assert probe_conn.queries[-1] == "ROLLBACK"

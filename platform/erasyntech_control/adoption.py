@@ -94,6 +94,7 @@ class ExistingDatabaseAdoptionService:
         expected_port: int | None = None,
         expected_database_name: str | None = None,
         expected_db_user: str | None = None,
+        expected_db_role: str | None = None,
         activate_connection: bool = False,
     ) -> AdoptionVerificationResult:
         """Verify an existing tenant DB connection and mark it verified on success.
@@ -169,10 +170,13 @@ class ExistingDatabaseAdoptionService:
             raise ProvisioningError(
                 f"connected database identity mismatch (expected '{conn_rec.database_name}', got '{actual_db}')"
             )
-        if actual_user != conn_rec.db_user:
-            raise ProvisioningError(
-                f"connected database user mismatch (expected '{conn_rec.db_user}', got '{actual_user}')"
-            )
+        expected_role = expected_db_role if expected_db_role is not None else conn_rec.db_user
+        if actual_user != expected_role:
+            if expected_db_role is None:
+                message = f"connected database user mismatch (expected '{expected_role}', got '{actual_user}')"
+            else:
+                message = f"connected database role mismatch (expected '{expected_role}', got '{actual_user}')"
+            raise ProvisioningError(message)
 
         if self._control_conn is not None and activate_connection:
             with self._control_conn.transaction():
