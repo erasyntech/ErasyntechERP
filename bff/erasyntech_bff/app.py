@@ -625,8 +625,21 @@ def create_bff_app(
         session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
     ) -> dict[str, bool]:
         sessions.revoke(session_id)
-        response.delete_cookie(SESSION_COOKIE_NAME, path="/")
-        response.delete_cookie(CSRF_COOKIE_NAME, path="/")
+        samesite = "none" if cookie_secure else "lax"
+        response.delete_cookie(
+            SESSION_COOKIE_NAME,
+            path="/",
+            httponly=True,
+            secure=cookie_secure,
+            samesite=samesite,
+        )
+        response.delete_cookie(
+            CSRF_COOKIE_NAME,
+            path="/",
+            httponly=False,
+            secure=cookie_secure,
+            samesite=samesite,
+        )
         emit_audit_event(
             event_type="auth_logout",
             outcome="allow",

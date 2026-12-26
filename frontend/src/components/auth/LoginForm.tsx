@@ -26,6 +26,52 @@ type AuthStep =
   | "mfa_enroll"
   | "mfa_recovery_codes";
 
+const DEFAULT_POST_LOGIN_PATH = "/erp";
+
+/**
+ * Validate a post-login `next` redirect parameter to prevent open redirects.
+ * Accepts only safe internal relative paths within this application.
+ */
+export function resolveSafeNextPath(rawNext: string | null | undefined): string {
+  if (typeof rawNext !== "string") {
+    return DEFAULT_POST_LOGIN_PATH;
+  }
+  const candidate = rawNext.trim();
+  if (!candidate || !candidate.startsWith("/") || candidate.startsWith("//")) {
+    return DEFAULT_POST_LOGIN_PATH;
+  }
+  if (candidate.includes("\\") || /[\u0000-\u001f\u007f]/.test(candidate)) {
+    return DEFAULT_POST_LOGIN_PATH;
+  }
+  try {
+    const sentinelOrigin = "https://app.invalid";
+    const parsed = new URL(candidate, sentinelOrigin);
+    if (parsed.origin !== sentinelOrigin) {
+      return DEFAULT_POST_LOGIN_PATH;
+    }
+    if (
+      !parsed.pathname.startsWith("/") ||
+      parsed.pathname.startsWith("//") ||
+      parsed.pathname.includes("\\") ||
+      parsed.pathname === "/login" ||
+      parsed.pathname.startsWith("/login/")
+    ) {
+      return DEFAULT_POST_LOGIN_PATH;
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch {
+    return DEFAULT_POST_LOGIN_PATH;
+  }
+}
+
+function getPostLoginRedirectTarget(): string {
+  if (typeof window === "undefined") {
+    return DEFAULT_POST_LOGIN_PATH;
+  }
+  const params = new URLSearchParams(window.location.search);
+  return resolveSafeNextPath(params.get("next"));
+}
+
 export function LoginForm() {
   const router = useRouter();
   const { login, refresh } = useAuth();
@@ -74,7 +120,7 @@ export function LoginForm() {
         }
         return;
       }
-      router.push("/erp");
+      router.push(getPostLoginRedirectTarget());
     } catch (err) {
       if (err instanceof BffApiError) {
         setErrors({ server: err.message });
@@ -98,7 +144,7 @@ export function LoginForm() {
     try {
       await bffApi.mfaVerify(code);
       await refresh();
-      router.push("/erp");
+      router.push(getPostLoginRedirectTarget());
     } catch (err) {
       setErrors({
         server:
@@ -123,7 +169,7 @@ export function LoginForm() {
     try {
       await bffApi.mfaRecover(code);
       await refresh();
-      router.push("/erp");
+      router.push(getPostLoginRedirectTarget());
     } catch (err) {
       setErrors({
         server:
@@ -440,7 +486,7 @@ export function LoginForm() {
             <Button
               type="button"
               className="w-full"
-              onClick={() => router.push("/erp")}
+              onClick={() => router.push(getPostLoginRedirectTarget())}
             >
               Continue to ERP Workspace
             </Button>
