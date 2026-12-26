@@ -22,7 +22,7 @@ services:
       - key: TZ
         value: "UTC"
       - key: ERASYNTECH_ENV
-        value: "demo"
+        value: "production"
       # Control plane DSN (PostgreSQL; set via secret)
       - key: ERASYNTECH_CONTROL_DSN
         sync: false
@@ -43,7 +43,8 @@ services:
       # Demo accounts for the BFF (JSON list; passwords live in Tryton, never here)
       - key: ERASYNTECH_BFF_ACCOUNTS_JSON
         sync: false
-      # AES-256-GCM master key (Base64-encoded 32-byte key) for encrypted MFA secret storage
+      # AES-256-GCM master key (Base64-encoded 32-byte key) for encrypted MFA secret storage.
+      # PREREQUISITE: maintain an offline encrypted backup before production cutover.
       - key: ERASYNTECH_MFA_MASTER_KEY
         sync: false
       - key: ERASYNTECH_CONTROL_POOL_MIN
