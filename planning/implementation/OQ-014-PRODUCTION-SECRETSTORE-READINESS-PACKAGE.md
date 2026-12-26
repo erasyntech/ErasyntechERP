@@ -2,10 +2,21 @@
 
 **Date:** 2026-12-05  
 **Status:**
-- **Implementation:** `AwsSecretsManagerStore` + `build_secret_store` implemented in `platform/erasyntech_control/secrets.py`
+- **Implementation:** `EnvironmentSecretStore` (read-only `env://` backend) + `AwsSecretsManagerStore` + `build_secret_store` implemented in `platform/erasyntech_control/secrets.py`
 - **Locally tested (stubbed):** YES (`platform/tests/test_aws_secrets_manager.py` + `test_secrets.py`)
-- **Project Owner decision (`OQ-014`):** **OPEN**
-- **AWS Staging IAM/KMS validation:** **OPEN** (no AWS CLI, no AWS account/resources created)
+- **Project Owner decision (`OQ-014`):** **APPROVED (2026-12-26)** for Render Environment-only read-only backend (`ERASYNTECH_SECRET_BACKEND=environment`)
+- **AWS Staging IAM/KMS validation:** **OPEN** (separate optional backend; no AWS CLI, no AWS account/resources created)
+
+---
+
+## 0. Approved Render Environment-Only Backend (2026-12-26)
+
+- Activated explicitly via `ERASYNTECH_SECRET_BACKEND=environment` in `production`/`prod`/`staging`.
+- Returns `EnvironmentSecretStore` directly (no `FileSecretStore` fallback, no AWS region or credentials required).
+- Resolves **only** `env://VARIABLE_NAME` references; rejects `file://` and `secretsmanager://`.
+- **Operator-managed & immutable from application:** `create()` and `rotate()` raise `SecretStoreError`.
+- **Rotation:** Requires updating the Render Environment Variable in the Render Dashboard and restarting/redeploying the service. Does **not** provide automatic secret rotation.
+- **AWS Secrets Manager (`ERASYNTECH_SECRET_BACKEND=secretsmanager`)** remains a separate optional backend; live AWS validation remains **OPEN**.
 
 ---
 
