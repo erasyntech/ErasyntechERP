@@ -21,14 +21,107 @@ import sys
 import time
 from typing import Protocol, runtime_checkable
 from urllib.parse import quote
+from uuid import UUID
 
 
 from erasyntech_control.secrets import SecretStore  # noqa: E402
 
 
 PRIVILEGED_MFA_ROLES: frozenset[str] = frozenset(
-    {"super_admin", "tenant_admin", "platform_operator", "inqilab_manager"}
+    {
+        "super_admin",
+        "tenant_admin",
+        "platform_operator",
+        "inqilab_manager",
+        "cms_author",
+        "cms_editor",
+        "cms_reviewer",
+        "cms_publisher",
+    }
 )
+
+KNOWN_MFA_RESET_ROLES: frozenset[str] = frozenset(
+    {
+        "super_admin",
+        "tenant_admin",
+        "platform_operator",
+        "inqilab_manager",
+        "inqilab_read_only",
+        "erp_operator",
+        "read_only_viewer",
+        "cms_author",
+        "cms_editor",
+        "cms_reviewer",
+        "cms_publisher",
+        "customer_user",
+    }
+)
+
+_CMS_PLATFORM_ROLES: frozenset[str] = frozenset(
+    {"cms_author", "cms_editor", "cms_reviewer", "cms_publisher"}
+)
+
+_TENANT_ADMIN_ALLOWED_TARGETS: frozenset[str] = frozenset(
+    {
+        "inqilab_manager",
+        "inqilab_read_only",
+        "erp_operator",
+        "read_only_viewer",
+        "customer_user",
+    }
+)
+
+_PLATFORM_OPERATOR_FORBIDDEN_TARGETS: frozenset[str] = (
+    frozenset({"super_admin", "platform_operator"}) | _CMS_PLATFORM_ROLES
+)
+
+
+def authorize_mfa_reset(
+    *,
+    actor_subject: str,
+    actor_role: str,
+    actor_tenant_id: UUID | None,
+    target_subject: str,
+    target_role: str | None,
+    target_tenant_ids: frozenset[UUID] | None,
+) -> tuple[bool, str]:
+    """Evaluate strict role-hierarchy and tenant-isolation policy for MFA reset.
+
+    Returns ``(allowed, reason_code)``. Fails closed on any missing, empty,
+    or unrecognized identity, role, or tenant scope.
+    """
+    actor_sub = actor_subject.strip().lower()
+    target_sub = target_subject.strip().lower()
+    norm_actor_role = actor_role.strip().lower()
+    norm_target_role = (target_role or "").strip().lower()
+
+    if not actor_sub or not target_sub:
+        return False, "invalid_subject"
+    if actor_sub == target_sub:
+        return False, "self_reset_forbidden"
+    if not norm_target_role or norm_target_role not in KNOWN_MFA_RESET_ROLES:
+        return False, "unknown_target_role"
+    if not target_tenant_ids:
+        return False, "target_tenant_unverified"
+
+    if norm_actor_role == "super_admin":
+        return True, "allowed_super_admin"
+
+    if norm_actor_role == "tenant_admin":
+        if actor_tenant_id is None or actor_tenant_id not in target_tenant_ids:
+            return False, "cross_tenant_forbidden"
+        if norm_target_role not in _TENANT_ADMIN_ALLOWED_TARGETS:
+            return False, "target_role_forbidden"
+        return True, "allowed_tenant_admin"
+
+    if norm_actor_role == "platform_operator":
+        if actor_tenant_id is None or actor_tenant_id not in target_tenant_ids:
+            return False, "cross_tenant_forbidden"
+        if norm_target_role in _PLATFORM_OPERATOR_FORBIDDEN_TARGETS:
+            return False, "target_role_forbidden"
+        return True, "allowed_platform_operator"
+
+    return False, "actor_role_forbidden"
 
 
 class MfaError(Exception):
@@ -154,7 +247,7 @@ class MfaService:
 
     @staticmethod
     def requires_mfa(role_name: str) -> bool:
-        return role_name in PRIVILEGED_MFA_ROLES
+        return role_name.strip().lower() in PRIVILEGED_MFA_ROLES
 
     def is_enrolled(self, subject: str) -> bool:
         rec = self._store.get(subject.lower())

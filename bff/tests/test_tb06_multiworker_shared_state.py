@@ -55,8 +55,8 @@ class _SharedTestSessionStore:
         company_id: int,
         allowed_company_ids: frozenset[int],
         tryton_user_id: int,
-        mfa_required: bool = False,
-        mfa_verified: bool = True,
+        mfa_required: bool = True,
+        mfa_verified: bool = False,
         platform_permissions: frozenset = frozenset(),
     ) -> SessionRecord:
         rec = SessionRecord(
@@ -140,56 +140,112 @@ class _SharedTestRateLimiter:
         return True
 
 
+class _Tb06ControlPlane(_FakeControlPlane):
+    """Extends _FakeControlPlane with a separate super_admin and metadata lookup."""
+
+    def authenticate_account(
+        self, email: str, password: str
+    ) -> tuple[str, str, str, frozenset[UUID], UUID, int, frozenset[int]]:
+        if password == "Secret#123" and email.strip().lower() == "superadmin@erasyntech.test":
+            return (
+                "superadmin@erasyntech.test",
+                "Super Admin",
+                "super_admin",
+                frozenset({self.tenant_a, self.tenant_b, self.tenant_inactive}),
+                self.tenant_a,
+                99,
+                frozenset({1}),
+            )
+        return super().authenticate_account(email, password)
+
+    def get_account_metadata(
+        self, email: str
+    ) -> tuple[str, str, frozenset[UUID], UUID] | None:
+        key = email.strip().lower()
+        if key == "admin@erasyntech.test":
+            return (
+                key,
+                "platform_operator",
+                frozenset({self.tenant_a, self.tenant_b, self.tenant_inactive}),
+                self.tenant_a,
+            )
+        if key == "superadmin@erasyntech.test":
+            return (
+                key,
+                "super_admin",
+                frozenset({self.tenant_a, self.tenant_b, self.tenant_inactive}),
+                self.tenant_a,
+            )
+        if key == "viewer@erasyntech.test":
+            return (
+                key,
+                "read_only_viewer",
+                frozenset({self.tenant_a, self.tenant_b}),
+                self.tenant_a,
+            )
+        return None
+
+
 def test_tb06_shared_session_mfa_tenant_and_rate_limit_across_two_workers(tmp_path: Path) -> None:
-    cp = _FakeControlPlane()
+    cp = _Tb06ControlPlane()
     shared_sessions = _SharedTestSessionStore()
     shared_mfa_records = _SharedTestMfaRecordStore()
     shared_login_limiter = _SharedTestRateLimiter(max_requests=4, window_seconds=60)
     shared_mfa_limiter = _SharedTestRateLimiter(max_requests=10, window_seconds=60)
     secret_store = FileSecretStore(tmp_path / "mfa_secrets")
 
-    worker_1 = TestClient(
-        create_bff_app(
-            control_plane=cp,
-            tryton=_FakeTryton(),  # type: ignore[arg-type]
-            mfa_service=MfaService(secret_store=secret_store, record_store=shared_mfa_records),
-            session_store=shared_sessions,
-            rate_limiter=shared_login_limiter,
-            mfa_rate_limiter=shared_mfa_limiter,
-        )
+    app_1 = create_bff_app(
+        control_plane=cp,
+        tryton=_FakeTryton(),  # type: ignore[arg-type]
+        mfa_service=MfaService(secret_store=secret_store, record_store=shared_mfa_records),
+        session_store=shared_sessions,
+        rate_limiter=shared_login_limiter,
+        mfa_rate_limiter=shared_mfa_limiter,
     )
-    worker_2 = TestClient(
-        create_bff_app(
-            control_plane=cp,
-            tryton=_FakeTryton(),  # type: ignore[arg-type]
-            mfa_service=MfaService(secret_store=secret_store, record_store=shared_mfa_records),
-            session_store=shared_sessions,
-            rate_limiter=shared_login_limiter,
-            mfa_rate_limiter=shared_mfa_limiter,
-        )
+    app_2 = create_bff_app(
+        control_plane=cp,
+        tryton=_FakeTryton(),  # type: ignore[arg-type]
+        mfa_service=MfaService(secret_store=secret_store, record_store=shared_mfa_records),
+        session_store=shared_sessions,
+        rate_limiter=shared_login_limiter,
+        mfa_rate_limiter=shared_mfa_limiter,
     )
+    worker_1 = TestClient(app_1)
+    worker_2 = TestClient(app_2)
 
-    # 1. Login on Worker 1, enroll MFA on Worker 1, confirm MFA on Worker 2
+    # 1. Login on Worker 1, enroll MFA on Worker 1, confirm MFA on Worker 2 (rotates session & CSRF)
     login_r = worker_1.post(
         "/api/v1/auth/login",
         json={"email": "admin@erasyntech.test", "password": "Secret#123"},
     )
     assert login_r.status_code == 200
-    csrf = login_r.json()["csrf_token"]
+    pre_mfa_sid = worker_1.cookies.get("erasyntech_session")
+    pre_mfa_csrf = login_r.json()["csrf_token"]
     worker_2.cookies.update(worker_1.cookies)
 
-    enroll_r = worker_1.post("/api/v1/auth/mfa/enroll", headers={"X-CSRF-Token": csrf})
+    enroll_r = worker_1.post(
+        "/api/v1/auth/mfa/enroll", headers={"X-CSRF-Token": pre_mfa_csrf}
+    )
     assert enroll_r.status_code == 200
     code = compute_totp(enroll_r.json()["secret"], counter=int(time.time() // 30))
 
     confirm_r = worker_2.post(
         "/api/v1/auth/mfa/enroll/confirm",
         json={"code": code},
-        headers={"X-CSRF-Token": csrf},
+        headers={"X-CSRF-Token": pre_mfa_csrf},
     )
     assert confirm_r.status_code == 200
+    csrf = confirm_r.json()["csrf_token"]
+    post_mfa_sid = worker_2.cookies.get("erasyntech_session")
+    assert post_mfa_sid != pre_mfa_sid
+    assert csrf != pre_mfa_csrf
 
-    # Worker 1 now observes mfa_verified=True and can read /api/v1/auth/me
+    # Pre-MFA session is immediately revoked on Worker 1 (session fixation prevented)
+    assert worker_1.get("/api/v1/auth/me").status_code == 401
+
+    # Sync rotated cookie to Worker 1 -> observes mfa_verified=True on /api/v1/auth/me
+    worker_1.cookies.set("erasyntech_session", post_mfa_sid)
+    worker_1.cookies.set("erasyntech_csrf", csrf)
     me_w1 = worker_1.get("/api/v1/auth/me")
     assert me_w1.status_code == 200
     assert me_w1.json()["mfa"]["verified"] is True
@@ -205,11 +261,37 @@ def test_tb06_shared_session_mfa_tenant_and_rate_limit_across_two_workers(tmp_pa
     assert me_w2.status_code == 200
     assert me_w2.json()["context"]["tenant_id"] == str(cp.tenant_b)
 
-    # 3. MFA reset on Worker 1 revokes session on Worker 2
-    reset_r = worker_1.post(
+    # 3. Self-reset is forbidden (403); separate verified super_admin reset on Worker 1 revokes Worker 2 session
+    self_reset_r = worker_1.post(
         "/api/v1/auth/mfa/reset",
         json={"target_subject": "admin@erasyntech.test"},
         headers={"X-CSRF-Token": csrf},
+    )
+    assert self_reset_r.status_code == 403
+    assert worker_2.get("/api/v1/auth/me").status_code == 200
+
+    super_w1 = TestClient(app_1)
+    sa_login = super_w1.post(
+        "/api/v1/auth/login",
+        json={"email": "superadmin@erasyntech.test", "password": "Secret#123"},
+    )
+    assert sa_login.status_code == 200
+    sa_csrf = sa_login.json()["csrf_token"]
+    sa_enroll = super_w1.post("/api/v1/auth/mfa/enroll", headers={"X-CSRF-Token": sa_csrf})
+    assert sa_enroll.status_code == 200
+    sa_code = compute_totp(sa_enroll.json()["secret"], counter=int(time.time() // 30))
+    sa_confirm = super_w1.post(
+        "/api/v1/auth/mfa/enroll/confirm",
+        json={"code": sa_code},
+        headers={"X-CSRF-Token": sa_csrf},
+    )
+    assert sa_confirm.status_code == 200
+    sa_csrf = sa_confirm.json()["csrf_token"]
+
+    reset_r = super_w1.post(
+        "/api/v1/auth/mfa/reset",
+        json={"target_subject": "admin@erasyntech.test"},
+        headers={"X-CSRF-Token": sa_csrf},
     )
     assert reset_r.status_code == 200
     assert worker_2.get("/api/v1/auth/me").status_code == 401

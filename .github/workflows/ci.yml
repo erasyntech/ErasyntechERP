@@ -215,6 +215,11 @@ jobs:
           TZ: "UTC"
           ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=erasyntech_entitlement_ci user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
         run: .venv-ci-tryton/bin/python bff/run_all_tests.py entitlement
+      - name: BFF CMS runtime wiring tests (isolated process)
+        env:
+          TZ: "UTC"
+          ERASYNTECH_TEST_PG_DSN: "host=localhost dbname=postgres user=postgres password=${{ secrets.CI_PG_PASSWORD }}"
+        run: .venv-ci-tryton/bin/python -m pytest bff/tests/test_cms_runtime_wiring.py -v --junitxml="$RUNNER_TEMP/junit-cms-wiring.xml"
   frontend:
     runs-on: ubuntu-latest
     defaults:

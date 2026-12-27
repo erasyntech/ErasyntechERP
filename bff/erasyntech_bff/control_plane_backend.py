@@ -53,6 +53,22 @@ class PostgresControlPlaneBackend:
     def close(self) -> None:
         self._pool.close()
 
+    def get_account_metadata(
+        self, email: str
+    ) -> tuple[str, str, frozenset[UUID], UUID] | None:
+        """Return non-secret account metadata for authorization checks.
+
+        Returns ``(subject, role_name, tenant_ids, default_tenant_id)`` or
+        ``None`` when the account does not exist. Never exposes credentials or
+        ``tryton_login``.
+        """
+        key = email.strip().lower()
+        entry = self._accounts.get(key)
+        if entry is None:
+            return None
+        role_name, tenant_ids, default_tenant_id, _tryton_login = entry
+        return (key, role_name, tenant_ids, default_tenant_id)
+
     def authenticate_account(
         self, email: str, password: str
     ) -> tuple[str, str, str, frozenset[UUID], UUID, int, frozenset[int]]:

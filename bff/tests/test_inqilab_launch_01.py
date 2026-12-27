@@ -108,6 +108,8 @@ def _make_client(entitled: frozenset[str], role: str = "tenant_admin") -> tuple[
         company_id=1,
         allowed_company_ids=frozenset({1}),
         tryton_user_id=1,
+        mfa_required=False,
+        mfa_verified=True,
         platform_permissions=resolve_platform_permissions(role),
     )
     app = create_bff_app(

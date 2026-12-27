@@ -286,48 +286,67 @@ class TestMod21Entitlement:
 
 
 class TestMod21BffIntegration:
-    """Integration tests for BFF asset endpoints with MOD-21 entitlement.
-
-    These tests require a running BFF instance with control plane connection.
-    They are marked as integration tests and may be skipped in unit test runs.
-    """
+    """Integration tests for BFF asset endpoints with real PostgreSQL EntitlementService & TenantResolver."""
 
     @pytest.mark.integration
     def test_inqilab_tenant_with_mod04_mod21_allowed_assets(self, bff_client, inqilab_principal):
         """Inqilab tenant with MOD-04 + MOD-21 can access asset endpoints."""
-        # This test requires a running BFF with proper session setup
-        # Placeholder for actual BFF integration test
-        pytest.skip("Requires running BFF instance with test accounts")
+        client, set_session = bff_client
+        set_session(inqilab_principal)
+        res = client.get("/api/v1/assets")
+        assert res.status_code == 200
 
     @pytest.mark.integration
     def test_inqilab_tenant_without_mod21_denied_assets(self, bff_client, inqilab_principal_no_mod21):
         """Inqilab tenant with only MOD-04 is denied asset endpoints (HTTP 403)."""
-        pytest.skip("Requires running BFF instance with test accounts")
+        client, set_session = bff_client
+        set_session(inqilab_principal_no_mod21)
+        res = client.get("/api/v1/assets")
+        assert res.status_code == 403
+        assert "MOD-21" in res.json()["detail"]
 
     @pytest.mark.integration
     def test_other_tenant_mod04_only_denied_assets(self, bff_client, other_principal):
         """Other tenant with only MOD-04 is denied asset endpoints (HTTP 403)."""
-        pytest.skip("Requires running BFF instance with test accounts")
+        client, set_session = bff_client
+        set_session(other_principal)
+        res = client.get("/api/v1/assets")
+        assert res.status_code == 403
+        assert "MOD-21" in res.json()["detail"]
 
     @pytest.mark.integration
     def test_mod21_expired_entitlement_denied(self, bff_client, inqilab_principal_expired_mod21):
         """Expired MOD-21 entitlement results in HTTP 403."""
-        pytest.skip("Requires running BFF instance with test accounts")
+        client, set_session = bff_client
+        set_session(inqilab_principal_expired_mod21)
+        res = client.get("/api/v1/assets")
+        assert res.status_code == 403
+        assert "MOD-21" in res.json()["detail"]
 
     @pytest.mark.integration
     def test_mod21_inactive_activation_denied(self, bff_client, inqilab_principal_inactive_mod21):
         """Inactive MOD-21 activation results in HTTP 403."""
-        pytest.skip("Requires running BFF instance with test accounts")
+        client, set_session = bff_client
+        set_session(inqilab_principal_inactive_mod21)
+        res = client.get("/api/v1/assets")
+        assert res.status_code == 403
+        assert "MOD-21" in res.json()["detail"]
 
     @pytest.mark.integration
-    def test_unknown_module_code_denied(self, bff_client, inqilab_principal):
-        """Unknown module code (e.g., MOD-99) results in HTTP 403."""
-        pytest.skip("Requires running BFF instance with test accounts")
+    def test_unknown_module_code_denied(self, control_conn, inqilab_tenant):
+        """Unknown module code (e.g., MOD-99) is denied by EntitlementService."""
+        decision = EntitlementService(control_conn).evaluate(
+            inqilab_tenant.tenant_id, "MOD-99"
+        )
+        assert decision.allowed is False
 
     @pytest.mark.integration
     def test_inventory_endpoints_still_work_with_mod04_only(self, bff_client, other_principal):
         """MOD-04 inventory endpoints remain accessible with only MOD-04."""
-        pytest.skip("Requires running BFF instance with test accounts")
+        client, set_session = bff_client
+        set_session(other_principal)
+        res = client.get("/api/v1/inventory/locations")
+        assert res.status_code == 200
 
 
 class TestMod21EdgeCases:
@@ -436,45 +455,245 @@ class TestMod21EdgeCases:
         decision = entitlements.evaluate(inqilab_tenant.tenant_id, "MOD-21")
         assert decision.allowed is True
 
-    def test_mod21_only_tenant_denied_inventory(self, control_conn):
-        """Tenant with only MOD-21 (no MOD-04) cannot access inventory endpoints."""
-        # This test requires creating a tenant with only MOD-21
-        # and verifying inventory endpoints are denied
-        pytest.skip("Requires tenant setup with only MOD-21")
+    def test_mod21_only_tenant_denied_inventory(self, bff_client, repositories, control_conn):
+        """Tenant with only MOD-21 (no MOD-04) can access assets but is denied inventory endpoints."""
+        customers = repositories["customers"]
+        tenants = repositories["tenants"]
+        entitlements = repositories["entitlements"]
+        connections = repositories["connections"]
+
+        customer = customers.create(
+            legal_name="MOD-21 Only Co",
+            primary_contact_email="mod21only@test.example",
+        )
+        tenant_code = f"mod21only-{uuid4().hex[:8]}"
+        tenant = tenants.create(
+            customer_id=customer.customer_id,
+            tenant_code=tenant_code,
+            display_name="MOD-21 Only Tenant",
+            industry_id="MN-01",
+        )
+        connections.register(
+            tenant_id=tenant.tenant_id,
+            host="tenant-db.internal",
+            database_name=f"tenant_{tenant_code.replace('-', '_')}",
+            db_user="erp_app",
+            encrypted_password_ref=f"vault://erasyntech/tenants/{tenant_code}/db",
+            verified_at=datetime.now(timezone.utc),
+        )
+        tenant = tenants.activate(tenant.tenant_id)
+        entitlements.grant(
+            tenant_id=tenant.tenant_id,
+            module_code="MOD-21",
+            source="trial",
+            granted_by="test-operator",
+            grant_reason="Test: MOD-21 only access",
+        )
+        module_registry = ModuleRegistryRepository(control_conn)
+        ModuleActivationRepository(control_conn, module_registry).upsert(
+            tenant_id=tenant.tenant_id,
+            module_code="MOD-21",
+            activation_state=ActivationState.ACTIVE,
+        )
+
+        client, set_session = bff_client
+        set_session(
+            AuthenticatedPrincipal(
+                subject="mod21only@test.example",
+                tenant_ids=frozenset({tenant.tenant_id}),
+            )
+        )
+        assert client.get("/api/v1/assets").status_code == 200
+        inv = client.get("/api/v1/inventory/locations")
+        assert inv.status_code == 403
+        assert "MOD-04" in inv.json()["detail"]
 
 
-# Pytest fixtures for BFF integration tests (placeholders)
+class _EntitlementStubTryton:
+    """Minimal Tryton stub for BFF entitlement integration tests (no live Tryton needed)."""
+
+    def list_records(self, *args, **kwargs):
+        return {"items": [], "total": 0, "offset": 0, "limit": 25}
+
+    def list_physical_assets(self, *args, **kwargs):
+        return {"items": [], "total": 0, "offset": 0, "limit": 50}
+
+
+class _PgEntitlementControlPlane:
+    """Control-plane adapter backed directly by the disposable PostgreSQL connection."""
+
+    def __init__(self, conn) -> None:
+        self._conn = conn
+
+    def resolve_tenant_db(self, principal: AuthenticatedPrincipal, tenant_id):
+        from erasyntech_control import ConnectionRegistryRepository, TenantResolver
+
+        connections = ConnectionRegistryRepository(self._conn)
+        resolver = TenantResolver(
+            TenantRepository(self._conn, connections),
+            CustomerRepository(self._conn),
+            connections,
+        )
+        return resolver.resolve(principal, tenant_id).connection.database_name
+
+    def check_entitlement(self, tenant_id, module_code: str) -> bool:
+        return bool(EntitlementService(self._conn).evaluate(tenant_id, module_code).allowed)
+
+    def is_healthy(self) -> bool:
+        return True
+
+
+def _create_active_test_tenant(repositories, control_conn, *, label: str):
+    customers = repositories["customers"]
+    tenants = repositories["tenants"]
+    connections = repositories["connections"]
+    customer = customers.create(
+        legal_name=f"{label} Co",
+        primary_contact_email=f"{label.lower()}@test.example",
+    )
+    code = f"{label.lower()}-{uuid4().hex[:8]}"
+    tenant = tenants.create(
+        customer_id=customer.customer_id,
+        tenant_code=code,
+        display_name=label,
+        industry_id="MN-01",
+    )
+    connections.register(
+        tenant_id=tenant.tenant_id,
+        host="tenant-db.internal",
+        database_name=f"tenant_{code.replace('-', '_')}",
+        db_user="erp_app",
+        encrypted_password_ref=f"vault://erasyntech/tenants/{code}/db",
+        verified_at=datetime.now(timezone.utc),
+    )
+    return tenants.activate(tenant.tenant_id)
+
+
 @pytest.fixture
-def bff_client():
-    """Test client for BFF integration tests."""
-    pytest.skip("Requires running BFF instance")
+def bff_client(control_conn):
+    """Real FastAPI BFF TestClient wired to the disposable PostgreSQL control DB."""
+    from fastapi.testclient import TestClient
+    from erasyntech_bff.app import SESSION_COOKIE_NAME, create_bff_app
+    from erasyntech_bff.security import ROLE_PERMISSIONS, ServerSessionStore
+
+    sessions = ServerSessionStore()
+    app = create_bff_app(
+        control_plane=_PgEntitlementControlPlane(control_conn),
+        tryton=_EntitlementStubTryton(),
+        session_store=sessions,
+        environment="development",
+    )
+    client = TestClient(app)
+
+    def _set_session(principal: AuthenticatedPrincipal) -> None:
+        tid = next(iter(principal.tenant_ids))
+        rec = sessions.create(
+            subject=principal.subject,
+            display_name=principal.subject,
+            role_name="inqilab_manager",
+            permissions=ROLE_PERMISSIONS["inqilab_manager"],
+            tenant_id=tid,
+            tenant_ids=principal.tenant_ids,
+            company_id=1,
+            allowed_company_ids=frozenset({1}),
+            tryton_user_id=1,
+            mfa_required=True,
+            mfa_verified=True,
+        )
+        client.cookies.set(SESSION_COOKIE_NAME, rec.session_id)
+
+    return client, _set_session
 
 
 @pytest.fixture
-def inqilab_principal():
+def inqilab_principal(inqilab_tenant):
     """Authenticated principal for Inqilab tenant with MOD-04 + MOD-21."""
-    pytest.skip("Requires running BFF instance")
+    return AuthenticatedPrincipal(
+        subject="inqilab@test.example",
+        tenant_ids=frozenset({inqilab_tenant.tenant_id}),
+    )
 
 
 @pytest.fixture
-def inqilab_principal_no_mod21():
+def inqilab_principal_no_mod21(repositories, control_conn):
     """Authenticated principal for Inqilab tenant with only MOD-04."""
-    pytest.skip("Requires running BFF instance")
+    tenant = _create_active_test_tenant(repositories, control_conn, label="inqilab-nomod21")
+    entitlements = repositories["entitlements"]
+    entitlements.grant(
+        tenant_id=tenant.tenant_id,
+        module_code="MOD-04",
+        source="trial",
+        granted_by="test-operator",
+        grant_reason="Test: MOD-04 only",
+    )
+    reg = ModuleRegistryRepository(control_conn)
+    ModuleActivationRepository(control_conn, reg).upsert(
+        tenant_id=tenant.tenant_id,
+        module_code="MOD-04",
+        activation_state=ActivationState.ACTIVE,
+    )
+    return AuthenticatedPrincipal(
+        subject="nomod21@test.example",
+        tenant_ids=frozenset({tenant.tenant_id}),
+    )
 
 
 @pytest.fixture
-def other_principal():
+def other_principal(other_tenant):
     """Authenticated principal for other tenant with only MOD-04."""
-    pytest.skip("Requires running BFF instance")
+    return AuthenticatedPrincipal(
+        subject="other@test.example",
+        tenant_ids=frozenset({other_tenant.tenant_id}),
+    )
 
 
 @pytest.fixture
-def inqilab_principal_expired_mod21():
+def inqilab_principal_expired_mod21(repositories, control_conn):
     """Authenticated principal for Inqilab tenant with expired MOD-21."""
-    pytest.skip("Requires running BFF instance")
+    from datetime import timedelta
+
+    tenant = _create_active_test_tenant(repositories, control_conn, label="inqilab-exp")
+    entitlements = repositories["entitlements"]
+    entitlements.grant(
+        tenant_id=tenant.tenant_id,
+        module_code="MOD-21",
+        source="trial",
+        granted_by="test-operator",
+        grant_reason="Test: expired MOD-21",
+        valid_from=datetime.now(timezone.utc) - timedelta(days=2),
+        valid_until=datetime.now(timezone.utc) - timedelta(days=1),
+    )
+    reg = ModuleRegistryRepository(control_conn)
+    ModuleActivationRepository(control_conn, reg).upsert(
+        tenant_id=tenant.tenant_id,
+        module_code="MOD-21",
+        activation_state=ActivationState.ACTIVE,
+    )
+    return AuthenticatedPrincipal(
+        subject="expired@test.example",
+        tenant_ids=frozenset({tenant.tenant_id}),
+    )
 
 
 @pytest.fixture
-def inqilab_principal_inactive_mod21():
+def inqilab_principal_inactive_mod21(repositories, control_conn):
     """Authenticated principal for Inqilab tenant with inactive MOD-21 activation."""
-    pytest.skip("Requires running BFF instance")
+    tenant = _create_active_test_tenant(repositories, control_conn, label="inqilab-inact")
+    entitlements = repositories["entitlements"]
+    entitlements.grant(
+        tenant_id=tenant.tenant_id,
+        module_code="MOD-21",
+        source="trial",
+        granted_by="test-operator",
+        grant_reason="Test: inactive MOD-21",
+    )
+    reg = ModuleRegistryRepository(control_conn)
+    ModuleActivationRepository(control_conn, reg).upsert(
+        tenant_id=tenant.tenant_id,
+        module_code="MOD-21",
+        activation_state=ActivationState.FAILED,
+    )
+    return AuthenticatedPrincipal(
+        subject="inactive@test.example",
+        tenant_ids=frozenset({tenant.tenant_id}),
+    )
