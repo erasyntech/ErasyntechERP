@@ -610,6 +610,11 @@ class TrytonAdapter:
             "purchase_date": asset.purchase_date.isoformat() if asset.purchase_date else None,
             "location": {"id": asset.location.id, "name": asset.location.rec_name, "type": asset.location.type},
             "status": asset.status,
+            "warranty_provider": getattr(asset, "warranty_provider", None),
+            "warranty_start_date": asset.warranty_start_date.isoformat() if getattr(asset, "warranty_start_date", None) else None,
+            "warranty_end_date": asset.warranty_end_date.isoformat() if getattr(asset, "warranty_end_date", None) else None,
+            "warranty_terms": getattr(asset, "warranty_terms", None),
+            "warranty_status": asset.get_warranty_status() if hasattr(asset, "get_warranty_status") else "none",
         }
 
     def list_asset_categories(
@@ -877,6 +882,11 @@ class TrytonAdapter:
             "purchase_date": asset.purchase_date.isoformat() if asset.purchase_date else None,
             "location": {"id": asset.location.id, "name": asset.location.rec_name, "type": asset.location.type},
             "status": asset.status,
+            "warranty_provider": getattr(asset, "warranty_provider", None),
+            "warranty_start_date": asset.warranty_start_date.isoformat() if getattr(asset, "warranty_start_date", None) else None,
+            "warranty_end_date": asset.warranty_end_date.isoformat() if getattr(asset, "warranty_end_date", None) else None,
+            "warranty_terms": getattr(asset, "warranty_terms", None),
+            "warranty_status": asset.get_warranty_status() if hasattr(asset, "get_warranty_status") else "none",
         }
 
     def list_asset_categories(

@@ -583,4 +583,79 @@ export const bffApi = {
       );
     },
   },
+  inqilabExpansion: {
+    // Procurement
+    listSuppliers: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/procurement/suppliers"),
+    createSupplier: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/procurement/suppliers", { method: "POST", body: JSON.stringify(payload) }),
+    listRequisitions: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/procurement/requisitions"),
+    createRequisition: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/procurement/requisitions", { method: "POST", body: JSON.stringify(payload) }),
+    transitionRequisition: (id: number, action: "submit" | "approve" | "reject", reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/procurement/requisitions/${id}/${action}`, { method: "POST", body: JSON.stringify({ reason: reason || null }) }),
+    listPOs: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/procurement/orders"),
+    createPO: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/procurement/orders", { method: "POST", body: JSON.stringify(payload) }),
+    transitionPO: (id: number, action: "submit" | "approve" | "reject" | "cancel", reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/procurement/orders/${id}/${action}`, { method: "POST", body: JSON.stringify({ reason: reason || null }) }),
+    listGRNs: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/procurement/grns"),
+    createGRN: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/procurement/grns", { method: "POST", body: JSON.stringify(payload) }),
+    receiveGRN: (id: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/procurement/grns/${id}/receive`, { method: "POST" }),
+    listReturns: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/procurement/returns"),
+    createReturn: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/procurement/returns", { method: "POST", body: JSON.stringify(payload) }),
+    transitionReturn: (id: number, action: "submit" | "approve" | "reject" | "complete", reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/procurement/returns/${id}/${action}`, { method: "POST", body: JSON.stringify({ reason: reason || null }) }),
+    // Stock Operations
+    listLocations: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/stock/locations"),
+    createLocation: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/stock/locations", { method: "POST", body: JSON.stringify(payload) }),
+    transferStock: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/stock/transfers", { method: "POST", body: JSON.stringify(payload) }),
+    listReorderRules: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/stock/reorder-rules"),
+    createReorderRule: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/stock/reorder-rules", { method: "POST", body: JSON.stringify(payload) }),
+    listReorderAlerts: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/stock/reorder-alerts"),
+    listLots: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/stock/lots"),
+    createLot: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/stock/lots", { method: "POST", body: JSON.stringify(payload) }),
+    listExpiryAlerts: (days = 30) => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>(`/api/v1/stock/expiry-alerts?days=${days}`),
+    listAdjustments: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/stock/adjustments"),
+    createAdjustment: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/stock/adjustments", { method: "POST", body: JSON.stringify(payload) }),
+    transitionAdjustment: (id: number, action: "submit" | "approve" | "reject" | "apply", reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/stock/adjustments/${id}/${action}`, { method: "POST", body: JSON.stringify({ reason: reason || null }) }),
+    listBarcodes: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/stock/barcodes"),
+    createBarcode: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/stock/barcodes", { method: "POST", body: JSON.stringify(payload) }),
+    scanCode: (code: string) => bffFetch<Record<string, unknown>>(`/api/v1/stock/barcodes/scan/${encodeURIComponent(code)}`),
+    // Asset Extensions
+    listWarranties: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/assets/warranties"),
+    getAssetQr: (assetId: number) => bffFetch<{ asset_id: number; asset_code: string; name: string; qr_token: string; qr_svg: string; qr_data_uri: string; barcode_svg: string; barcode_data_uri: string }>(`/api/v1/assets/${assetId}/qr`),
+    updateAssetWarranty: (assetId: number, payload: { warranty_provider?: string | null; warranty_start_date?: string | null; warranty_end_date?: string | null; warranty_terms?: string | null }) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/warranty`, { method: "PATCH", body: JSON.stringify(payload) }),
+    listInspections: (assetId: number) => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>(`/api/v1/assets/${assetId}/inspections`),
+    createInspection: (assetId: number, payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/inspections`, { method: "POST", body: JSON.stringify(payload) }),
+    listDisposals: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/assets/disposals"),
+    createDisposal: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/assets/disposals", { method: "POST", body: JSON.stringify(payload) }),
+    transitionDisposal: (id: number, action: "approve" | "reject" | "complete", reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/disposals/${id}/${action}`, { method: "POST", body: JSON.stringify({ reason: reason || null }) }),
+    // Admin, Valuation, Advanced Reports, Schedules
+    getStockValuation: () => bffFetch<Record<string, unknown>>("/api/v1/reports/stock-valuation"),
+    getAdvancedReport: (key: string) => bffFetch<Record<string, unknown>>(`/api/v1/reports/advanced/${key}`),
+    exportAdvancedReportUrl: (key: string, format: "csv" | "xlsx" | "pdf") =>
+      buildBffUrl(`/api/v1/reports/advanced/${key}/export?format=${format}`),
+    listActivityLogs: (limit = 100) => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>(`/api/v1/admin/activity-logs?limit=${limit}`),
+    listReportSchedules: () => bffFetch<{ items: Array<Record<string, unknown>>; total: number }>("/api/v1/reports/schedules"),
+    createReportSchedule: (payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>("/api/v1/reports/schedules", { method: "POST", body: JSON.stringify(payload) }),
+    runReportSchedule: (id: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/reports/schedules/${id}/run`, { method: "POST" }),
+    runDueReportSchedules: () =>
+      bffFetch<Record<string, unknown>>("/api/v1/reports/schedules/run-due", { method: "POST" }),
+  },
 };

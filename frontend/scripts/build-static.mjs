@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execSync } from "node:child_process";
+import { normalizeStaticRscExports } from "./normalize-static-rsc.mjs";
 
 const frontendDir = path.resolve(import.meta.dirname, "..");
 const stageDir = path.join(frontendDir, ".static-stage");
@@ -85,6 +86,10 @@ try {
     path.join(stageDir, "src/app/(app)/erp")
   );
   copyFiltered(
+    path.join(frontendDir, "src/app/(app)/[module]"),
+    path.join(stageDir, "src/app/(app)/[module]")
+  );
+  copyFiltered(
     path.join(frontendDir, "src/app/(app)/workspace/inqilab"),
     path.join(stageDir, "src/app/(app)/workspace/inqilab")
   );
@@ -125,6 +130,12 @@ try {
   if (!fs.existsSync(stageOut)) {
     throw new Error("Static export did not produce .static-stage/out");
   }
+  const rscResult = normalizeStaticRscExports(stageOut, {
+    resolveFromDir: frontendDir,
+  });
+  console.log(
+    `[build-static] Normalized ${rscResult.moved} nested RSC segment file(s) to flat filenames.`
+  );
   fs.renameSync(stageOut, outDir);
 } finally {
   safeCleanStage();

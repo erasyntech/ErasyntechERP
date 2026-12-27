@@ -12,7 +12,9 @@ from datetime import datetime, timedelta, timezone
 from enum import Enum
 import json
 import logging
+import re
 import secrets
+import sys
 import threading
 import time
 from typing import Any, Protocol, runtime_checkable
@@ -49,6 +51,7 @@ class Permission(str, Enum):
     PARTY_WRITE = "party:write"
     PRODUCT_READ = "product:read"
     PRODUCT_WRITE = "product:write"
+    PRODUCT_CONSUMABLE_CREATE = "product:consumable:create"
     ACCOUNTING_READ = "accounting:read"
     ACCOUNTING_WRITE = "accounting:write"
     INVENTORY_READ = "inventory:read"
@@ -65,6 +68,16 @@ class Permission(str, Enum):
     ASSET_ATTACH_READ = "asset:attachment:read"
     ASSET_ATTACH_UPLOAD = "asset:attachment:upload"
     ASSET_ATTACH_DELETE = "asset:attachment:delete"
+    ASSET_INSPECT = "asset:inspect"
+    ASSET_DISPOSE_REQUEST = "asset:dispose:request"
+    ASSET_DISPOSE_APPROVE = "asset:dispose:approve"
+    PROCUREMENT_READ = "procurement:read"
+    PROCUREMENT_WRITE = "procurement:write"
+    PROCUREMENT_APPROVE = "procurement:approve"
+    STOCK_ADJUST_REQUEST = "stock:adjust:request"
+    STOCK_ADJUST_APPROVE = "stock:adjust:approve"
+    ACTIVITY_LOG_READ = "activity_log:read"
+    REPORT_SCHEDULE = "report:schedule"
     SALE_READ = "sale:read"
     SALE_WRITE = "sale:write"
     PURCHASE_READ = "purchase:read"
@@ -83,6 +96,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.DASHBOARD_READ,
             Permission.COMPANY_READ,
             Permission.ADMIN_USERS_READ,
+            Permission.ACTIVITY_LOG_READ,
         }
     ),
     "tenant_admin": frozenset(Permission),
@@ -133,6 +147,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.DASHBOARD_READ,
             Permission.COMPANY_READ,
             Permission.PRODUCT_READ,
+            Permission.PRODUCT_CONSUMABLE_CREATE,
             Permission.INVENTORY_READ,
             Permission.INVENTORY_WRITE,
             Permission.ASSET_READ,
@@ -147,6 +162,16 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.ASSET_ATTACH_READ,
             Permission.ASSET_ATTACH_UPLOAD,
             Permission.ASSET_ATTACH_DELETE,
+            Permission.ASSET_INSPECT,
+            Permission.ASSET_DISPOSE_REQUEST,
+            Permission.ASSET_DISPOSE_APPROVE,
+            Permission.PROCUREMENT_READ,
+            Permission.PROCUREMENT_WRITE,
+            Permission.PROCUREMENT_APPROVE,
+            Permission.STOCK_ADJUST_REQUEST,
+            Permission.STOCK_ADJUST_APPROVE,
+            Permission.ACTIVITY_LOG_READ,
+            Permission.REPORT_SCHEDULE,
         }
     ),
 }
@@ -333,6 +358,74 @@ def set_audit_sink(sink: Any | None) -> None:
     _audit_sink = sink
 
 
+_SQLSTATE_RE = re.compile(r"^[0-9A-Z]{5}$")
+_SQLSTATE_CATEGORIES: dict[str, str] = {
+    "42P01": "undefined_table",
+    "42703": "undefined_column",
+    "42501": "insufficient_privilege",
+}
+_AUDIT_STDOUT_HANDLER_NAME = "erasyntech_audit_stdout"
+
+
+def configure_audit_stdout_logging() -> logging.Logger:
+    """Idempotently attach a single stdout StreamHandler to the audit logger."""
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    if not any(
+        getattr(h, "name", None) == _AUDIT_STDOUT_HANDLER_NAME
+        for h in logger.handlers
+    ):
+        handler = logging.StreamHandler(sys.stdout)
+        handler.set_name(_AUDIT_STDOUT_HANDLER_NAME)
+        handler.setLevel(logging.INFO)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        logger.addHandler(handler)
+    return logger
+
+
+def extract_safe_exception_metadata(
+    exc: BaseException,
+    *,
+    max_depth: int = 3,
+) -> dict[str, str | None]:
+    """Extract allowlisted exception metadata without messages, tracebacks, or secrets.
+
+    Traverses ``__cause__`` / ``__context__`` up to ``max_depth`` hops looking
+    for a strictly validated 5-character SQLSTATE code (``^[0-9A-Z]{5}$``).
+    Never calls ``str(exc)`` or ``repr(exc)``.
+    """
+    exception_type = type(exc).__name__
+    first_cause = exc.__cause__ if exc.__cause__ is not None else exc.__context__
+    cause_type = type(first_cause).__name__ if first_cause is not None else None
+
+    sqlstate: str | None = None
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    for _ in range(max_depth + 1):
+        if cur is None or id(cur) in seen:
+            break
+        seen.add(id(cur))
+        raw_code = getattr(cur, "sqlstate", None)
+        if raw_code is None:
+            raw_code = getattr(cur, "pgcode", None)
+        if isinstance(raw_code, str) and _SQLSTATE_RE.match(raw_code):
+            sqlstate = raw_code
+            break
+        cur = cur.__cause__ if cur.__cause__ is not None else cur.__context__
+
+    if sqlstate is None:
+        error_category = "unclassified"
+    else:
+        error_category = _SQLSTATE_CATEGORIES.get(sqlstate, "other_database_error")
+
+    return {
+        "exception_type": exception_type,
+        "cause_type": cause_type,
+        "sqlstate": sqlstate,
+        "error_category": error_category,
+    }
+
+
 def emit_audit_event(
     *,
     event_type: str,
@@ -342,6 +435,7 @@ def emit_audit_event(
     tenant_id: str | None = None,
     permission: str | None = None,
     detail: dict[str, Any] | None = None,
+    log_level: int = logging.INFO,
 ) -> dict[str, Any]:
     payload = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -353,7 +447,7 @@ def emit_audit_event(
         "permission": permission,
         "detail": redact_dict(detail or {}),
     }
-    logger.info(json.dumps(payload, default=str))
+    logger.log(log_level, json.dumps(payload, default=str))
     sink = _audit_sink
     if sink is not None and not getattr(_audit_guard, "in_sink", False):
         _audit_guard.in_sink = True

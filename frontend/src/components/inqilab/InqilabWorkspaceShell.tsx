@@ -24,13 +24,14 @@ import { InqilabButton, InqilabCard } from "./InqilabPrimitives";
 
 interface NavLink {
   href: string;
-  labelKey:
+  labelKey?:
     | "inqilab.nav.dashboard"
     | "inqilab.nav.consumables"
     | "inqilab.nav.assets"
     | "inqilab.nav.assignments"
     | "inqilab.nav.maintenance"
     | "inqilab.nav.reports";
+  label?: string;
   icon: React.ComponentType<{ className?: string }>;
   permission: string;
   exact?: boolean;
@@ -49,6 +50,18 @@ const INQILAB_NAV: readonly NavLink[] = [
     labelKey: "inqilab.nav.consumables",
     icon: Boxes,
     permission: "inventory:read",
+  },
+  {
+    href: "/workspace/inqilab/stock",
+    label: "Stock Ops & Barcodes",
+    icon: Boxes,
+    permission: "inventory:read",
+  },
+  {
+    href: "/workspace/inqilab/procurement",
+    label: "Procurement",
+    icon: Package,
+    permission: "procurement:read",
   },
   {
     href: "/workspace/inqilab/assets",
@@ -144,7 +157,9 @@ export function InqilabWorkspaceShell({
               )}
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">{t(item.labelKey)}</span>
+              <span className="truncate">
+                {item.labelKey ? t(item.labelKey) : item.label}
+              </span>
             </Link>
           );
         })}

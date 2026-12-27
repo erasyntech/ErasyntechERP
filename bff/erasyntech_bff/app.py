@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
 import hmac
+import logging
 import os
 from pathlib import Path
 import sys
@@ -57,6 +58,7 @@ from .security import (  # noqa: E402
     SessionStoreProtocol,
     SlidingWindowRateLimiter,
     emit_audit_event,
+    extract_safe_exception_metadata,
 )
 from .tryton_adapter import (  # noqa: E402
     BffError,
@@ -313,12 +315,18 @@ def create_bff_app(
                     "correlation_id": corr_id,
                 },
             )
-        except Exception:
+        except Exception as exc:
+            meta = extract_safe_exception_metadata(exc, max_depth=3)
             emit_audit_event(
                 event_type="unhandled_exception",
                 outcome="error",
                 correlation_id=corr_id,
-                detail={"path": request.url.path},
+                detail={
+                    "method": request.method,
+                    "path": request.url.path,
+                    **meta,
+                },
+                log_level=logging.ERROR,
             )
             response = JSONResponse(
                 status_code=500,
@@ -1151,7 +1159,7 @@ def create_bff_app(
     def create_product(
         body: ConsumableProductCreateRequest,
         ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.PRODUCT_WRITE, mod_id="MOD-05")
+            require_access(Permission.PRODUCT_CONSUMABLE_CREATE, mod_id="MOD-05")
         ),
     ) -> dict[str, Any]:
         result = tryton.create_consumable_product(
@@ -1726,6 +1734,9 @@ def create_bff_app(
             },
         )
         return result
+
+    from .expansion_routes import create_expansion_router
+    app.include_router(create_expansion_router(require_access=require_access))
 
     @app.get("/api/v1/assets/{asset_id}")
     def get_physical_asset(

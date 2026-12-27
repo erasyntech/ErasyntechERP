@@ -11,6 +11,16 @@ import { InqilabWorkspaceShell } from "@/components/inqilab/InqilabWorkspaceShel
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
 import { bffApi } from "@/lib/bff-client";
 
+function resolveProductName(product: Record<string, unknown>): string {
+  const name = typeof product.name === "string" ? product.name.trim() : "";
+  if (name) return name;
+  const recName = typeof product.rec_name === "string" ? product.rec_name.trim() : "";
+  if (recName) return recName;
+  const code = typeof product.code === "string" ? product.code.trim() : "";
+  if (code) return code;
+  return product.id !== undefined && product.id !== null ? `Product #${String(product.id)}` : "—";
+}
+
 export default function InqilabConsumablesPage() {
   const { hasPermission } = useAuth();
   const [loading, setLoading] = useState(true);
@@ -44,7 +54,12 @@ export default function InqilabConsumablesPage() {
         bffApi.inqilab.listLocations(0, 50),
         bffApi.inqilab.listMoves(0, 25),
       ]);
-      setProducts(pRes.items);
+      setProducts(
+        pRes.items.map((p) => ({
+          ...p,
+          name: resolveProductName(p),
+        }))
+      );
       setUoms(uRes.items);
       const firstUom = uRes.items[0];
       if (firstUom) {
@@ -115,7 +130,8 @@ export default function InqilabConsumablesPage() {
     }
   };
 
-  const canWrite = hasPermission("inventory:write");
+  const canCreateConsumable = hasPermission("product:consumable:create");
+  const canWriteInventory = hasPermission("inventory:write");
 
   return (
     <InqilabWorkspaceShell
@@ -131,9 +147,10 @@ export default function InqilabConsumablesPage() {
         }}
       />
 
-      {canWrite && (
+      {(canCreateConsumable || canWriteInventory) && (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <InqilabCard>
+          {canCreateConsumable && (
+            <InqilabCard>
             <h2 className="mb-3 text-sm font-semibold text-[#111827]">
               Add Consumable Product
             </h2>
@@ -185,8 +202,10 @@ export default function InqilabConsumablesPage() {
               </div>
             </form>
           </InqilabCard>
+          )}
 
-          <InqilabCard>
+          {canWriteInventory && (
+            <InqilabCard>
             <h2 className="mb-3 text-sm font-semibold text-[#111827]">
               Record Stock Shipment
             </h2>
@@ -211,7 +230,7 @@ export default function InqilabConsumablesPage() {
                 <option value="">Select product...</option>
                 {products.map((p) => (
                   <option key={String(p.id)} value={String(p.id)}>
-                    {String(p.name)}
+                    {resolveProductName(p)}
                   </option>
                 ))}
               </select>
@@ -258,6 +277,7 @@ export default function InqilabConsumablesPage() {
               </div>
             </form>
           </InqilabCard>
+          )}
         </div>
       )}
 
@@ -291,7 +311,7 @@ export default function InqilabConsumablesPage() {
                         <td className="py-2 pr-3 font-mono text-xs text-[#B91C1C]">
                           {p.code ? String(p.code) : "—"}
                         </td>
-                        <td className="py-2 pr-3 font-medium">{String(p.name)}</td>
+                        <td className="py-2 pr-3 font-medium">{resolveProductName(p)}</td>
                         <td className="py-2">{p.list_price ? String(p.list_price) : "0.00"}</td>
                       </tr>
                     ))}

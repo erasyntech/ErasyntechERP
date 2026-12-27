@@ -38,7 +38,7 @@ from .postgres_runtime_state import (
     PostgresSecurityAuditSink,
     PostgresSessionStore,
 )
-from .security import set_audit_sink
+from .security import configure_audit_stdout_logging, set_audit_sink
 from .tryton_adapter import TrytonAdapter
 
 
@@ -267,6 +267,7 @@ def build_tryton_conf_from_env(
 
 def create_hosted_bff_app():
     """Zero-argument factory for ``uvicorn --factory`` on hosted platforms."""
+    configure_audit_stdout_logging()
     env = os.environ
     control_dsn = _require(env, "ERASYNTECH_CONTROL_DSN")
     account_directory = parse_account_directory(env)
@@ -334,6 +335,7 @@ def create_hosted_bff_app():
 def main() -> None:
     import uvicorn
 
+    configure_audit_stdout_logging()
     port = _parse_int(os.environ, "PORT", 10000)
     uvicorn.run(create_hosted_bff_app(), host="0.0.0.0", port=port, log_level="info")
 
