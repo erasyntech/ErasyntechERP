@@ -164,6 +164,8 @@ def _create_session(sessions: ServerSessionStore, tenant_id: UUID, role: str) ->
         company_id=98,
         allowed_company_ids=frozenset({98}),
         tryton_user_id=1,
+        mfa_required=False,
+        mfa_verified=True,
     )
 
 
@@ -753,9 +755,13 @@ def test_authenticate_account_empty_company_ids_rejected_source() -> None:
     where the unsafe default `frozenset({1})` has been removed and authentication
     is rejected when Tryton returns no company IDs.
     """
-    # Read the source code and verify the change
-    with open("erasyntech_bff/control_plane_backend.py", "r") as f:
-        content = f.read()
+    # Read the source code and verify the change (CWD-independent path)
+    backend_path = (
+        Path(__file__).resolve().parents[1]
+        / "erasyntech_bff"
+        / "control_plane_backend.py"
+    )
+    content = backend_path.read_text(encoding="utf-8")
     # The old unsafe fallback should NOT be present
     assert "frozenset({1})" not in content, (
         "Unsafe fallback frozenset({1}) still present in control_plane_backend.py"
@@ -771,8 +777,12 @@ def test_authenticate_account_empty_company_ids_rejected_source() -> None:
 
 def test_authenticate_account_none_company_ids_rejected_source() -> None:
     """Verify source code: None company_ids handled by the new fail-closed check."""
-    with open("erasyntech_bff/control_plane_backend.py", "r") as f:
-        content = f.read()
+    backend_path = (
+        Path(__file__).resolve().parents[1]
+        / "erasyntech_bff"
+        / "control_plane_backend.py"
+    )
+    content = backend_path.read_text(encoding="utf-8")
     # Verify the check covers both None and empty cases
     assert "if not company_ids:" in content
 

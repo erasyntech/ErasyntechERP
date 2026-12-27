@@ -67,14 +67,16 @@ class PostgresSessionStore:
         company_id: int,
         allowed_company_ids: frozenset[int],
         tryton_user_id: int,
-        mfa_required: bool = False,
-        mfa_verified: bool = True,
+        mfa_required: bool = True,
+        mfa_verified: bool = False,
         platform_permissions: frozenset[PlatformPermission] = frozenset(),
     ) -> SessionRecord:
         if company_id not in allowed_company_ids:
             raise ValueError("Initial company_id must belong to allowed_company_ids")
         if tenant_id not in tenant_ids:
             raise ValueError("Initial tenant_id must belong to tenant_ids")
+        if not isinstance(mfa_required, bool) or not isinstance(mfa_verified, bool):
+            raise ValueError("mfa_required and mfa_verified must be strict booleans")
         sid = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(24)
         expires_at = datetime.now(timezone.utc) + self._ttl
@@ -144,6 +146,13 @@ class PostgresSessionStore:
             expires_at = expires_at.replace(tzinfo=timezone.utc)
         if data["revoked"] or expires_at <= now:
             return None
+        raw_mfa_required = data.get("mfa_required")
+        raw_mfa_verified = data.get("mfa_verified")
+        if not isinstance(raw_mfa_required, bool) or not isinstance(
+            raw_mfa_verified, bool
+        ):
+            logger.warning("session record has missing or malformed MFA flags; failing closed")
+            return None
         return SessionRecord(
             session_id=session_id,
             subject=data["subject"],
@@ -158,8 +167,8 @@ class PostgresSessionStore:
             csrf_token=data["csrf_token"],
             expires_at=expires_at,
             revoked=bool(data["revoked"]),
-            mfa_required=bool(data["mfa_required"]),
-            mfa_verified=bool(data["mfa_verified"]),
+            mfa_required=raw_mfa_required,
+            mfa_verified=raw_mfa_verified,
             platform_permissions=_parse_platform_permissions(data["platform_permissions"]),
         )
 

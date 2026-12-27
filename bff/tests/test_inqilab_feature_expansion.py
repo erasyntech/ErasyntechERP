@@ -328,6 +328,8 @@ def env_ctx(tmp_path_factory):
             company_id=ids["company"],
             allowed_company_ids=frozenset({ids["company"]}),
             tryton_user_id=1,
+            mfa_required=False,
+            mfa_verified=True,
             platform_permissions=resolve_platform_permissions(role),
         )
         c = TestClient(app)

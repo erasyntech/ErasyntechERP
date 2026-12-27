@@ -158,7 +158,7 @@ def _login_verified_admin(client: TestClient) -> str:
         headers={"X-CSRF-Token": csrf},
     )
     assert confirm.status_code == 200
-    return csrf
+    return confirm.json()["csrf_token"]
 
 
 def test_admin_overview_enforces_auth_mfa_and_cache_headers(tmp_path: Path) -> None:

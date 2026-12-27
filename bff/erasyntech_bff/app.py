@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+import hmac
 import logging
 import os
 from pathlib import Path
@@ -45,6 +46,7 @@ from .mfa import (  # noqa: E402
     MfaEnrollmentError,
     MfaService,
     MfaVerificationError,
+    authorize_mfa_reset,
 )
 from .platform_permissions import PlatformPermission, resolve_platform_permissions  # noqa: E402
 from .security import (  # noqa: E402
@@ -360,6 +362,35 @@ def create_bff_app(
             raise HTTPException(status_code=401, detail="Authentication required")
         return session
 
+    def require_mfa_self_service_session(
+        request: Request,
+        session_id: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+        x_csrf_token: str | None = Header(default=None, alias="X-CSRF-Token"),
+    ) -> SessionRecord:
+        """Fail-closed session + CSRF dependency for MFA self-service endpoints.
+
+        Binds every MFA enroll/confirm/verify/recover call strictly to the
+        authenticated session's own subject without requiring tenant ERP
+        permissions (so CMS-only privileged roles can complete mandatory MFA).
+        """
+        corr_id = _get_corr_id(request)
+        session = sessions.get(session_id)
+        if session is None or not session.subject or not session.subject.strip():
+            raise HTTPException(status_code=401, detail="Authentication required")
+        if not x_csrf_token or not hmac.compare_digest(
+            x_csrf_token, session.csrf_token
+        ):
+            emit_audit_event(
+                event_type="csrf_denied",
+                outcome="deny",
+                correlation_id=corr_id,
+                subject=session.subject,
+                tenant_id=str(session.tenant_id),
+                detail={"path": request.url.path},
+            )
+            raise HTTPException(status_code=403, detail="Invalid CSRF token")
+        return session
+
     def require_access(
         permission: Permission | None,
         *,
@@ -574,25 +605,7 @@ def create_bff_app(
 
         # Cross-site hosted frontends (e.g. Cloudflare Pages -> Render BFF)
         # require SameSite=None with Secure; same-site/local dev keeps Lax.
-        samesite = "none" if cookie_secure else "lax"
-        response.set_cookie(
-            key=SESSION_COOKIE_NAME,
-            value=session.session_id,
-            httponly=True,
-            secure=cookie_secure,
-            samesite=samesite,
-            path="/",
-            max_age=3600,
-        )
-        response.set_cookie(
-            key=CSRF_COOKIE_NAME,
-            value=session.csrf_token,
-            httponly=False,
-            secure=cookie_secure,
-            samesite=samesite,
-            path="/",
-            max_age=3600,
-        )
+        _set_session_cookies(response, session)
         emit_audit_event(
             event_type="auth_login_success",
             outcome="allow",
@@ -682,6 +695,49 @@ def create_bff_app(
             },
         }
 
+    def _set_session_cookies(response: Response, session: SessionRecord) -> None:
+        samesite = "none" if cookie_secure else "lax"
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=session.session_id,
+            httponly=True,
+            secure=cookie_secure,
+            samesite=samesite,
+            path="/",
+            max_age=3600,
+        )
+        response.set_cookie(
+            key=CSRF_COOKIE_NAME,
+            value=session.csrf_token,
+            httponly=False,
+            secure=cookie_secure,
+            samesite=samesite,
+            path="/",
+            max_age=3600,
+        )
+
+    def _rotate_verified_session(
+        old_session: SessionRecord, response: Response
+    ) -> SessionRecord:
+        """Issue a fresh session ID + CSRF token on MFA step-up and revoke the old session."""
+        new_session = sessions.create(
+            subject=old_session.subject,
+            display_name=old_session.display_name,
+            role_name=old_session.role_name,
+            permissions=old_session.permissions,
+            tenant_id=old_session.tenant_id,
+            tenant_ids=old_session.tenant_ids,
+            company_id=old_session.company_id,
+            allowed_company_ids=old_session.allowed_company_ids,
+            tryton_user_id=old_session.tryton_user_id,
+            mfa_required=old_session.mfa_required,
+            mfa_verified=True,
+            platform_permissions=old_session.platform_permissions,
+        )
+        sessions.revoke(old_session.session_id)
+        _set_session_cookies(response, new_session)
+        return new_session
+
     def _require_mfa_service() -> MfaService:
         if mfa_service is None:
             raise HTTPException(status_code=503, detail="MFA service unavailable")
@@ -700,30 +756,28 @@ def create_bff_app(
     @app.post("/api/v1/auth/mfa/enroll")
     def mfa_enroll(
         request: Request,
-        ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.DASHBOARD_READ, allow_unverified_mfa=True)
-        ),
+        session: SessionRecord = Depends(require_mfa_self_service_session),
     ) -> dict[str, Any]:
         svc = _require_mfa_service()
         corr_id = _get_corr_id(request)
-        _enforce_mfa_rate_limit(ctx.session.subject, corr_id, "enroll")
+        _enforce_mfa_rate_limit(session.subject, corr_id, "enroll")
         try:
-            challenge = svc.start_enrollment(ctx.session.subject)
+            challenge = svc.start_enrollment(session.subject)
         except MfaEnrollmentError as exc:
             emit_audit_event(
                 event_type="mfa_enroll_denied",
                 outcome="deny",
                 correlation_id=corr_id,
-                subject=ctx.session.subject,
-                tenant_id=str(ctx.session.tenant_id),
+                subject=session.subject,
+                tenant_id=str(session.tenant_id),
             )
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         emit_audit_event(
             event_type="mfa_enroll_started",
             outcome="allow",
             correlation_id=corr_id,
-            subject=ctx.session.subject,
-            tenant_id=str(ctx.session.tenant_id),
+            subject=session.subject,
+            tenant_id=str(session.tenant_id),
         )
         return {
             "otpauth_uri": challenge.otpauth_uri,
@@ -735,104 +789,103 @@ def create_bff_app(
     def mfa_enroll_confirm(
         body: MfaCodeRequest,
         request: Request,
-        ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.DASHBOARD_READ, allow_unverified_mfa=True)
-        ),
+        response: Response,
+        session: SessionRecord = Depends(require_mfa_self_service_session),
     ) -> dict[str, Any]:
         svc = _require_mfa_service()
         corr_id = _get_corr_id(request)
-        _enforce_mfa_rate_limit(ctx.session.subject, corr_id, "enroll_confirm")
+        _enforce_mfa_rate_limit(session.subject, corr_id, "enroll_confirm")
         try:
-            recovery_codes = svc.confirm_enrollment(ctx.session.subject, body.code)
+            recovery_codes = svc.confirm_enrollment(session.subject, body.code)
         except (MfaEnrollmentError, MfaVerificationError) as exc:
             emit_audit_event(
                 event_type="mfa_enroll_confirm_failed",
                 outcome="deny",
                 correlation_id=corr_id,
-                subject=ctx.session.subject,
-                tenant_id=str(ctx.session.tenant_id),
+                subject=session.subject,
+                tenant_id=str(session.tenant_id),
             )
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        ctx.session.mfa_verified = True
-        sessions.save(ctx.session)
+        rotated = _rotate_verified_session(session, response)
         emit_audit_event(
             event_type="mfa_enroll_confirmed",
             outcome="allow",
             correlation_id=corr_id,
-            subject=ctx.session.subject,
-            tenant_id=str(ctx.session.tenant_id),
+            subject=rotated.subject,
+            tenant_id=str(rotated.tenant_id),
         )
         return {
             "mfa_verified": True,
             "recovery_codes": recovery_codes,
+            "csrf_token": rotated.csrf_token,
         }
 
     @app.post("/api/v1/auth/mfa/verify")
     def mfa_verify(
         body: MfaCodeRequest,
         request: Request,
-        ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.DASHBOARD_READ, allow_unverified_mfa=True)
-        ),
+        response: Response,
+        session: SessionRecord = Depends(require_mfa_self_service_session),
     ) -> dict[str, Any]:
         svc = _require_mfa_service()
         corr_id = _get_corr_id(request)
-        _enforce_mfa_rate_limit(ctx.session.subject, corr_id, "verify")
+        _enforce_mfa_rate_limit(session.subject, corr_id, "verify")
         try:
-            svc.verify_totp(ctx.session.subject, body.code)
+            svc.verify_totp(session.subject, body.code)
         except MfaVerificationError as exc:
             emit_audit_event(
                 event_type="mfa_verify_failed",
                 outcome="deny",
                 correlation_id=corr_id,
-                subject=ctx.session.subject,
-                tenant_id=str(ctx.session.tenant_id),
+                subject=session.subject,
+                tenant_id=str(session.tenant_id),
             )
             raise HTTPException(status_code=401, detail=str(exc)) from exc
-        ctx.session.mfa_verified = True
-        sessions.save(ctx.session)
+        rotated = _rotate_verified_session(session, response)
         emit_audit_event(
             event_type="mfa_verify_success",
             outcome="allow",
             correlation_id=corr_id,
-            subject=ctx.session.subject,
-            tenant_id=str(ctx.session.tenant_id),
+            subject=rotated.subject,
+            tenant_id=str(rotated.tenant_id),
         )
-        return {"mfa_verified": True}
+        return {"mfa_verified": True, "csrf_token": rotated.csrf_token}
 
     @app.post("/api/v1/auth/mfa/recover")
     def mfa_recover(
         body: MfaRecoveryRequest,
         request: Request,
-        ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.DASHBOARD_READ, allow_unverified_mfa=True)
-        ),
+        response: Response,
+        session: SessionRecord = Depends(require_mfa_self_service_session),
     ) -> dict[str, Any]:
         svc = _require_mfa_service()
         corr_id = _get_corr_id(request)
-        _enforce_mfa_rate_limit(ctx.session.subject, corr_id, "recover")
+        _enforce_mfa_rate_limit(session.subject, corr_id, "recover")
         try:
-            remaining = svc.verify_recovery_code(ctx.session.subject, body.recovery_code)
+            remaining = svc.verify_recovery_code(session.subject, body.recovery_code)
         except MfaVerificationError as exc:
             emit_audit_event(
                 event_type="mfa_recovery_failed",
                 outcome="deny",
                 correlation_id=corr_id,
-                subject=ctx.session.subject,
-                tenant_id=str(ctx.session.tenant_id),
+                subject=session.subject,
+                tenant_id=str(session.tenant_id),
             )
             raise HTTPException(status_code=401, detail=str(exc)) from exc
-        ctx.session.mfa_verified = True
-        sessions.save(ctx.session)
+        rotated = _rotate_verified_session(session, response)
         emit_audit_event(
             event_type="mfa_recovery_used",
             outcome="allow",
             correlation_id=corr_id,
-            subject=ctx.session.subject,
-            tenant_id=str(ctx.session.tenant_id),
+            subject=rotated.subject,
+            tenant_id=str(rotated.tenant_id),
             detail={"remaining_recovery_codes": remaining},
         )
-        return {"mfa_verified": True, "remaining_recovery_codes": remaining}
+        return {
+            "mfa_verified": True,
+            "remaining_recovery_codes": remaining,
+            "csrf_token": rotated.csrf_token,
+        }
 
     @app.post("/api/v1/auth/mfa/reset")
     def mfa_reset(
@@ -843,17 +896,81 @@ def create_bff_app(
         svc = _require_mfa_service()
         corr_id = _get_corr_id(request)
         _enforce_mfa_rate_limit(ctx.session.subject, corr_id, "reset")
-        svc.reset_mfa(body.target_subject)
-        revoked_count = sessions.revoke_subject(body.target_subject)
+        target_key = body.target_subject.strip().lower()
+        lookup = getattr(control_plane, "get_account_metadata", None)
+        if lookup is None:
+            emit_audit_event(
+                event_type="mfa_reset_denied",
+                outcome="deny",
+                correlation_id=corr_id,
+                subject=ctx.session.subject,
+                tenant_id=str(ctx.session.tenant_id),
+                detail={
+                    "target_subject": target_key,
+                    "reason": "target_directory_unavailable",
+                },
+            )
+            raise HTTPException(
+                status_code=403,
+                detail="MFA reset denied: target account cannot be verified",
+            )
+        target_meta = lookup(target_key)
+        if target_meta is None:
+            emit_audit_event(
+                event_type="mfa_reset_denied",
+                outcome="deny",
+                correlation_id=corr_id,
+                subject=ctx.session.subject,
+                tenant_id=str(ctx.session.tenant_id),
+                detail={
+                    "target_subject": target_key,
+                    "reason": "target_not_found",
+                },
+            )
+            raise HTTPException(status_code=404, detail="Target account not found")
+        resolved_subject, target_role, target_tenant_ids, _default_tid = target_meta
+        allowed, reason = authorize_mfa_reset(
+            actor_subject=ctx.session.subject,
+            actor_role=ctx.session.role_name,
+            actor_tenant_id=ctx.session.tenant_id,
+            target_subject=resolved_subject,
+            target_role=target_role,
+            target_tenant_ids=target_tenant_ids,
+        )
+        if not allowed:
+            emit_audit_event(
+                event_type="mfa_reset_denied",
+                outcome="deny",
+                correlation_id=corr_id,
+                subject=ctx.session.subject,
+                tenant_id=str(ctx.session.tenant_id),
+                detail={
+                    "target_subject": resolved_subject,
+                    "actor_role": ctx.session.role_name,
+                    "target_role": target_role,
+                    "reason": reason,
+                },
+            )
+            raise HTTPException(
+                status_code=403,
+                detail=f"MFA reset denied: {reason}",
+            )
+        svc.reset_mfa(resolved_subject)
+        revoked_count = sessions.revoke_subject(resolved_subject)
         emit_audit_event(
             event_type="mfa_reset",
             outcome="allow",
             correlation_id=corr_id,
             subject=ctx.session.subject,
             tenant_id=str(ctx.session.tenant_id),
-            detail={"target_subject": body.target_subject.lower(), "revoked_sessions": revoked_count},
+            detail={
+                "target_subject": resolved_subject,
+                "target_role": target_role,
+                "reason": reason,
+                "revoked_sessions": revoked_count,
+            },
         )
-        return {"reset": True, "target_subject": body.target_subject.lower()}
+        return {"reset": True, "target_subject": resolved_subject}
 
     @app.post("/api/v1/context/company")
     def switch_company(

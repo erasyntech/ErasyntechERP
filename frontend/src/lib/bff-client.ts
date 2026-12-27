@@ -141,7 +141,10 @@ function captureCsrfToken(path: string, payload: unknown): void {
   const normalizedPath = path.split("?")[0] ?? "";
   if (
     normalizedPath !== "/api/v1/auth/login" &&
-    normalizedPath !== "/api/v1/auth/me"
+    normalizedPath !== "/api/v1/auth/me" &&
+    normalizedPath !== "/api/v1/auth/mfa/enroll/confirm" &&
+    normalizedPath !== "/api/v1/auth/mfa/verify" &&
+    normalizedPath !== "/api/v1/auth/mfa/recover"
   ) {
     return;
   }
@@ -279,26 +282,31 @@ export const bffApi = {
       { method: "POST" }
     ),
   mfaEnrollConfirm: (code: string) =>
-    bffFetch<{ mfa_verified: boolean; recovery_codes: string[] }>(
-      "/api/v1/auth/mfa/enroll/confirm",
+    bffFetch<{
+      mfa_verified: boolean;
+      recovery_codes: string[];
+      csrf_token?: string;
+    }>("/api/v1/auth/mfa/enroll/confirm", {
+      method: "POST",
+      body: JSON.stringify({ code }),
+    }),
+  mfaVerify: (code: string) =>
+    bffFetch<{ mfa_verified: boolean; csrf_token?: string }>(
+      "/api/v1/auth/mfa/verify",
       {
         method: "POST",
         body: JSON.stringify({ code }),
       }
     ),
-  mfaVerify: (code: string) =>
-    bffFetch<{ mfa_verified: boolean }>("/api/v1/auth/mfa/verify", {
-      method: "POST",
-      body: JSON.stringify({ code }),
-    }),
   mfaRecover: (recovery_code: string) =>
-    bffFetch<{ mfa_verified: boolean; remaining_recovery_codes: number }>(
-      "/api/v1/auth/mfa/recover",
-      {
-        method: "POST",
-        body: JSON.stringify({ recovery_code }),
-      }
-    ),
+    bffFetch<{
+      mfa_verified: boolean;
+      remaining_recovery_codes: number;
+      csrf_token?: string;
+    }>("/api/v1/auth/mfa/recover", {
+      method: "POST",
+      body: JSON.stringify({ recovery_code }),
+    }),
   getDashboardSummary: () =>
     bffFetch<DashboardSummaryResponse>("/api/v1/dashboard/summary"),
   listEndpoint: (endpoint: string, offset = 0, limit = 25) =>

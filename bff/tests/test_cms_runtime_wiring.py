@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import os
 import shutil
 import socket
 import subprocess
@@ -12,6 +13,8 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -134,6 +137,25 @@ def test_db_connection_failure_returns_503_without_leaking_dsn() -> None:
 
 @pytest.fixture(scope="module")
 def disposable_bff_pg_dsn():
+    env_admin_dsn = (os.environ.get("ERASYNTECH_TEST_PG_DSN") or "").strip()
+    if env_admin_dsn:
+        db_name = f"erasyntech_cms_bff_{uuid4().hex[:8]}"
+        admin = psycopg.connect(env_admin_dsn, autocommit=True, connect_timeout=5)
+        try:
+            admin.execute(sql.SQL("create database {}").format(sql.Identifier(db_name)))
+            dsn = make_conninfo(env_admin_dsn, dbname=db_name)
+            with psycopg.connect(dsn, autocommit=True, connect_timeout=5) as conn:
+                apply_cms_migrations(conn)
+            yield dsn
+        finally:
+            admin.execute(
+                sql.SQL("drop database if exists {} with (force)").format(
+                    sql.Identifier(db_name)
+                )
+            )
+            admin.close()
+        return
+
     resolved = _resolve_pg_bin()
     if resolved is None:
         pytest.skip("PostgreSQL binaries (initdb, pg_ctl) not available")
@@ -144,25 +166,39 @@ def disposable_bff_pg_dsn():
     port = _free_port()
     started = False
     try:
-        subprocess.run(
-            [
-                str(pg_bin / initdb_name),
-                "-D",
-                str(pgdata),
-                "-U",
-                "postgres",
-                "-A",
-                "trust",
-                "--encoding=UTF8",
-                "--locale=C",
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
+        # Redirect initdb output to a log file instead of pipes (capture_output=True):
+        # on Windows, initdb spawns child postgres.exe processes that can inherit
+        # pipe handles and stall subprocess.communicate() past the timeout.
+        initdb_log = tmp / "initdb.log"
+        with initdb_log.open("w", encoding="utf-8") as log_fh:
+            subprocess.run(
+                [
+                    str(pg_bin / initdb_name),
+                    "-D",
+                    str(pgdata),
+                    "-U",
+                    "postgres",
+                    "-A",
+                    "trust",
+                    "--encoding=UTF8",
+                    "--locale=C",
+                    "--no-sync",
+                ],
+                check=True,
+                stdin=subprocess.DEVNULL,
+                stdout=log_fh,
+                stderr=subprocess.STDOUT,
+                timeout=60,
+            )
         with (pgdata / "postgresql.conf").open("a", encoding="utf-8") as fh:
-            extra = f"\nport = {port}\nlisten_addresses = '127.0.0.1'\ntimezone = 'UTC'\n"
+            extra = (
+                f"\nport = {port}\n"
+                "listen_addresses = '127.0.0.1'\n"
+                "timezone = 'UTC'\n"
+                "fsync = off\n"
+                "synchronous_commit = off\n"
+                "full_page_writes = off\n"
+            )
             if not sys.platform.startswith("win"):
                 extra += f"unix_socket_directories = '{tmp.as_posix()}'\n"
             fh.write(extra)

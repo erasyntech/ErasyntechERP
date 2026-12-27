@@ -192,9 +192,15 @@ class SessionRecord:
     csrf_token: str
     expires_at: datetime
     revoked: bool = False
-    mfa_required: bool = False
-    mfa_verified: bool = True
+    mfa_required: bool = True
+    mfa_verified: bool = False
     platform_permissions: frozenset[PlatformPermission] = frozenset()
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.mfa_required, bool) or not isinstance(
+            self.mfa_verified, bool
+        ):
+            raise ValueError("mfa_required and mfa_verified must be strict booleans")
 
 
 @runtime_checkable
@@ -213,8 +219,8 @@ class SessionStoreProtocol(Protocol):
         company_id: int,
         allowed_company_ids: frozenset[int],
         tryton_user_id: int,
-        mfa_required: bool = False,
-        mfa_verified: bool = True,
+        mfa_required: bool = True,
+        mfa_verified: bool = False,
         platform_permissions: frozenset[PlatformPermission] = frozenset(),
     ) -> SessionRecord: ...
 
@@ -256,14 +262,16 @@ class ServerSessionStore:
         company_id: int,
         allowed_company_ids: frozenset[int],
         tryton_user_id: int,
-        mfa_required: bool = False,
-        mfa_verified: bool = True,
+        mfa_required: bool = True,
+        mfa_verified: bool = False,
         platform_permissions: frozenset[PlatformPermission] = frozenset(),
     ) -> SessionRecord:
         if company_id not in allowed_company_ids:
             raise ValueError("Initial company_id must belong to allowed_company_ids")
         if tenant_id not in tenant_ids:
             raise ValueError("Initial tenant_id must belong to tenant_ids")
+        if not isinstance(mfa_required, bool) or not isinstance(mfa_verified, bool):
+            raise ValueError("mfa_required and mfa_verified must be strict booleans")
         sid = secrets.token_urlsafe(32)
         csrf = secrets.token_urlsafe(24)
         rec = SessionRecord(

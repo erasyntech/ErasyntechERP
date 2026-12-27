@@ -123,4 +123,34 @@ describe("INQILAB-LAUNCH-04 cross-origin CSRF token handling", () => {
     const badJsonRes = await bffFetch<undefined>("/api/v1/bad");
     expect(badJsonRes).toBeUndefined();
   });
+
+  it("refreshes cached csrf_token after MFA enroll/confirm, verify, and recover", async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse({ authenticated: true, csrf_token: "csrf-pre-mfa" }));
+    await bffApi.login("u@example.com", "pw");
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ mfa_verified: true, recovery_codes: ["AAAA-BBBB"], csrf_token: "csrf-after-confirm" })
+    );
+    await bffApi.mfaEnrollConfirm("123456");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+    await bffFetch("/api/v1/admin/cms/pages", { method: "POST" });
+    expect(getHeader(fetchMock.mock.calls[2]![1], "X-CSRF-Token")).toBe("csrf-after-confirm");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ mfa_verified: true, csrf_token: "csrf-after-verify" }));
+    await bffApi.mfaVerify("654321");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+    await bffFetch("/api/v1/admin/cms/pages", { method: "POST" });
+    expect(getHeader(fetchMock.mock.calls[4]![1], "X-CSRF-Token")).toBe("csrf-after-verify");
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ mfa_verified: true, remaining_recovery_codes: 7, csrf_token: "csrf-after-recover" })
+    );
+    await bffApi.mfaRecover("AAAA-BBBB");
+
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
+    await bffFetch("/api/v1/admin/cms/pages", { method: "POST" });
+    expect(getHeader(fetchMock.mock.calls[6]![1], "X-CSRF-Token")).toBe("csrf-after-recover");
+  });
 });
