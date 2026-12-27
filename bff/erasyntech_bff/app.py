@@ -13,6 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+import logging
 import os
 from pathlib import Path
 import sys
@@ -55,6 +56,7 @@ from .security import (  # noqa: E402
     SessionStoreProtocol,
     SlidingWindowRateLimiter,
     emit_audit_event,
+    extract_safe_exception_metadata,
 )
 from .tryton_adapter import (  # noqa: E402
     BffError,
@@ -311,12 +313,18 @@ def create_bff_app(
                     "correlation_id": corr_id,
                 },
             )
-        except Exception:
+        except Exception as exc:
+            meta = extract_safe_exception_metadata(exc, max_depth=3)
             emit_audit_event(
                 event_type="unhandled_exception",
                 outcome="error",
                 correlation_id=corr_id,
-                detail={"path": request.url.path},
+                detail={
+                    "method": request.method,
+                    "path": request.url.path,
+                    **meta,
+                },
+                log_level=logging.ERROR,
             )
             response = JSONResponse(
                 status_code=500,
