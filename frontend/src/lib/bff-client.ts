@@ -128,6 +128,36 @@ export class BffApiError extends Error {
   }
 }
 
+// In-memory CSRF token cache for cross-origin frontends (e.g. Cloudflare Pages
+// calling a hosted Render BFF), where document.cookie cannot read cookies set
+// on the BFF origin. Never persisted to localStorage or sessionStorage.
+let cachedCsrfToken: string | null = null;
+
+export function clearCachedCsrfToken(): void {
+  cachedCsrfToken = null;
+}
+
+function captureCsrfToken(path: string, payload: unknown): void {
+  const normalizedPath = path.split("?")[0] ?? "";
+  if (
+    normalizedPath !== "/api/v1/auth/login" &&
+    normalizedPath !== "/api/v1/auth/me"
+  ) {
+    return;
+  }
+  if (
+    payload &&
+    typeof payload === "object" &&
+    "csrf_token" in payload &&
+    typeof (payload as { csrf_token: unknown }).csrf_token === "string"
+  ) {
+    const token = (payload as { csrf_token: string }).csrf_token.trim();
+    if (token) {
+      cachedCsrfToken = token;
+    }
+  }
+}
+
 function readCsrfCookie(): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie
@@ -159,7 +189,7 @@ export async function bffFetch<T>(
     headers.set("Content-Type", "application/json");
   }
   if (method !== "GET" && method !== "HEAD" && method !== "OPTIONS") {
-    const csrf = readCsrfCookie();
+    const csrf = cachedCsrfToken || readCsrfCookie();
     if (csrf && !headers.has("X-CSRF-Token")) {
       headers.set("X-CSRF-Token", csrf);
     }
@@ -192,7 +222,26 @@ export async function bffFetch<T>(
     throw new BffApiError(message, res.status, code, correlationId);
   }
 
-  return (await res.json()) as T;
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const contentType = res.headers?.get?.("content-type") ?? "";
+  if (contentType && !contentType.toLowerCase().includes("json")) {
+    return (
+      typeof res.text === "function" ? await res.text() : undefined
+    ) as unknown as T;
+  }
+
+  let data: unknown;
+  try {
+    data = await res.json();
+  } catch {
+    return undefined as T;
+  }
+
+  captureCsrfToken(path, data);
+  return data as T;
 }
 
 export const bffApi = {
@@ -201,10 +250,15 @@ export const bffApi = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
-  logout: () =>
-    bffFetch<{ logged_out: boolean }>("/api/v1/auth/logout", {
-      method: "POST",
-    }),
+  logout: async () => {
+    try {
+      return await bffFetch<{ logged_out: boolean }>("/api/v1/auth/logout", {
+        method: "POST",
+      });
+    } finally {
+      clearCachedCsrfToken();
+    }
+  },
   me: () => bffFetch<BffSessionResponse>("/api/v1/auth/me"),
   switchCompany: (company_id: number) =>
     bffFetch<{ company_id: number }>("/api/v1/context/company", {
