@@ -2894,50 +2894,6 @@ def create_bff_app(
             },
         )
 
-    @app.get("/api/v1/assets/{asset_id}/barcode")
-    def get_asset_barcode(
-        asset_id: int,
-        format: str = "svg",
-        ctx: ResolvedRequestContext = Depends(
-            require_access(Permission.ASSET_READ, mod_id="MOD-21")
-        ),
-    ) -> Response:
-        from .label_export import render_barcode_svg
-        from .qr_codes import normalize_asset_code_for_qr
-
-        if format not in ("svg", "json"):
-            raise HTTPException(
-                status_code=400,
-                detail="Unsupported barcode format. Use 'svg' or 'json'.",
-            )
-        asset = tryton.get_physical_asset(
-            ctx.db_name,
-            ctx.session.tryton_user_id,
-            ctx.session.company_id,
-            asset_id,
-        )
-        normalized_code = normalize_asset_code_for_qr(str(asset["asset_code"]))
-        if format == "json":
-            return JSONResponse(
-                content={
-                    "asset_id": asset["id"],
-                    "asset_code": normalized_code,
-                    "name": asset["name"],
-                    "barcode_format": "code128",
-                    "barcode_payload": normalized_code,
-                },
-                headers={"Cache-Control": "no-store"},
-            )
-        svg = render_barcode_svg(normalized_code)
-        return Response(
-            content=svg.encode("utf-8"),
-            media_type="image/svg+xml",
-            headers={
-                "Content-Disposition": f'inline; filename="{normalized_code}-barcode.svg"',
-                "Cache-Control": "no-store",
-            },
-        )
-
     @app.patch("/api/v1/assets/{asset_id}/warranty")
     def update_asset_warranty(
         asset_id: int,
