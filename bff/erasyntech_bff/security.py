@@ -49,10 +49,21 @@ class Permission(str, Enum):
     PARTY_WRITE = "party:write"
     PRODUCT_READ = "product:read"
     PRODUCT_WRITE = "product:write"
+    PRODUCT_CONSUMABLE_CREATE = "product:consumable:create"
     ACCOUNTING_READ = "accounting:read"
     ACCOUNTING_WRITE = "accounting:write"
     INVENTORY_READ = "inventory:read"
     INVENTORY_WRITE = "inventory:write"
+    INVENTORY_WAREHOUSE_WRITE = "inventory:warehouse:write"
+    INVENTORY_ADJUST_APPROVE = "inventory:adjust:approve"
+    INVENTORY_TRANSFER_APPROVE = "inventory:transfer:approve"
+    INVENTORY_AUDIT_READ = "inventory:audit:read"
+    SUPPLIER_READ = "supplier:read"
+    SUPPLIER_WRITE = "supplier:write"
+    PROCUREMENT_READ = "procurement:read"
+    PROCUREMENT_WRITE = "procurement:write"
+    PROCUREMENT_APPROVE = "procurement:approve"
+    REPORT_SCHEDULE_MANAGE = "report:schedule:manage"
     ASSET_READ = "asset:read"
     ASSET_WRITE = "asset:write"
     ASSET_ASSIGN_REQUEST = "asset:assign:request"
@@ -125,7 +136,10 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
         {
             Permission.ASSET_READ,
             Permission.INVENTORY_READ,
+            Permission.PRODUCT_READ,
             Permission.ASSET_ATTACH_READ,
+            Permission.SUPPLIER_READ,
+            Permission.PROCUREMENT_READ,
         }
     ),
     "inqilab_manager": frozenset(
@@ -133,8 +147,19 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.DASHBOARD_READ,
             Permission.COMPANY_READ,
             Permission.PRODUCT_READ,
+            Permission.PRODUCT_CONSUMABLE_CREATE,
             Permission.INVENTORY_READ,
             Permission.INVENTORY_WRITE,
+            Permission.INVENTORY_WAREHOUSE_WRITE,
+            Permission.INVENTORY_ADJUST_APPROVE,
+            Permission.INVENTORY_TRANSFER_APPROVE,
+            Permission.INVENTORY_AUDIT_READ,
+            Permission.SUPPLIER_READ,
+            Permission.SUPPLIER_WRITE,
+            Permission.PROCUREMENT_READ,
+            Permission.PROCUREMENT_WRITE,
+            Permission.PROCUREMENT_APPROVE,
+            Permission.REPORT_SCHEDULE_MANAGE,
             Permission.ASSET_READ,
             Permission.ASSET_WRITE,
             Permission.ASSET_ASSIGN_REQUEST,

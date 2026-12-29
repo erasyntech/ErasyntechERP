@@ -294,6 +294,115 @@ class SupabaseAssetStorageBackend:
             )
 
 
+class R2AssetStorageBackend:
+    """Private Cloudflare R2 (S3-compatible) storage backend.
+
+    Credentials remain exclusively in server-side environment variables and are
+    never included in exceptions or logs. Buckets must remain private with
+    public ``r2.dev`` access disabled.
+    """
+
+    def __init__(
+        self,
+        *,
+        endpoint_url: str,
+        bucket_name: str,
+        access_key_id: str,
+        secret_access_key: str,
+        region_name: str = "auto",
+        client: object | None = None,
+    ) -> None:
+        self._endpoint_url = endpoint_url.strip().rstrip("/")
+        self._bucket = bucket_name.strip()
+        self._region = (region_name or "auto").strip()
+        if not self._endpoint_url.startswith("https://"):
+            raise AssetStorageError("R2_ENDPOINT_URL must use https://")
+        if not self._bucket:
+            raise AssetStorageError("R2_BUCKET_NAME is required")
+        if client is not None:
+            self._client = client
+        else:
+            import boto3
+            from botocore.config import Config
+
+            self._client = boto3.client(
+                "s3",
+                endpoint_url=self._endpoint_url,
+                aws_access_key_id=access_key_id,
+                aws_secret_access_key=secret_access_key,
+                region_name=self._region,
+                config=Config(signature_version="s3v4"),
+            )
+
+    @staticmethod
+    def _is_not_found_error(exc: Exception) -> bool:
+        response = getattr(exc, "response", None) or {}
+        err = response.get("Error") or {}
+        meta = response.get("ResponseMetadata") or {}
+        code = str(err.get("Code") or "")
+        status = meta.get("HTTPStatusCode")
+        return code in {"NoSuchKey", "404", "NotFound"} or status == 404
+
+    def verify_private_bucket(self) -> bool:
+        try:
+            self._client.head_bucket(Bucket=self._bucket)
+        except Exception:
+            raise AssetStorageError(
+                f"Failed to verify private R2 bucket '{self._bucket}'"
+            ) from None
+        return True
+
+    def put_bytes(self, object_key: str, data: bytes, content_type: str) -> None:
+        validate_object_key(object_key)
+        try:
+            self._client.put_object(
+                Bucket=self._bucket,
+                Key=object_key,
+                Body=data,
+                ContentType=content_type,
+            )
+        except Exception:
+            raise AssetStorageError("R2 Storage upload failed") from None
+
+    def get_bytes(self, object_key: str) -> bytes:
+        validate_object_key(object_key)
+        try:
+            resp = self._client.get_object(Bucket=self._bucket, Key=object_key)
+            body = resp["Body"]
+            return body.read() if hasattr(body, "read") else bytes(body)
+        except Exception as exc:
+            if self._is_not_found_error(exc):
+                raise AssetStorageNotFoundError(
+                    f"Object not found: {object_key}"
+                ) from None
+            raise AssetStorageError("R2 Storage download failed") from None
+
+    def create_signed_download_url(
+        self, object_key: str, *, expires_in: int = DEFAULT_SIGNED_URL_TTL_SECONDS
+    ) -> str:
+        validate_object_key(object_key)
+        ttl = max(1, min(int(expires_in), MAX_SIGNED_URL_TTL_SECONDS))
+        try:
+            return str(
+                self._client.generate_presigned_url(
+                    "get_object",
+                    Params={"Bucket": self._bucket, "Key": object_key},
+                    ExpiresIn=ttl,
+                )
+            )
+        except Exception:
+            raise AssetStorageError("R2 Storage signed URL generation failed") from None
+
+    def delete_object(self, object_key: str) -> None:
+        validate_object_key(object_key)
+        try:
+            self._client.delete_object(Bucket=self._bucket, Key=object_key)
+        except Exception as exc:
+            if self._is_not_found_error(exc):
+                return
+            raise AssetStorageError("R2 Storage delete failed") from None
+
+
 _HOSTED_ENVIRONMENTS = frozenset({"demo", "staging", "production", "prod"})
 
 
@@ -308,6 +417,42 @@ def build_asset_storage_backend_from_env(
         if environment is not None
         else (env.get("ERASYNTECH_ENV") or "development")
     ).strip().lower()
+    backend = (env.get("ASSET_STORAGE_BACKEND") or "").strip().lower()
+
+    if backend == "r2":
+        endpoint_url = (env.get("R2_ENDPOINT_URL") or "").strip()
+        bucket_name = (env.get("R2_BUCKET_NAME") or "").strip()
+        access_key_id = (env.get("R2_ACCESS_KEY_ID") or "").strip()
+        secret_access_key = (env.get("R2_SECRET_ACCESS_KEY") or "").strip()
+        region_name = (env.get("R2_REGION") or "auto").strip()
+        missing = [
+            name
+            for name, value in (
+                ("R2_ENDPOINT_URL", endpoint_url),
+                ("R2_BUCKET_NAME", bucket_name),
+                ("R2_ACCESS_KEY_ID", access_key_id),
+                ("R2_SECRET_ACCESS_KEY", secret_access_key),
+            )
+            if not value
+        ]
+        if missing:
+            raise AssetStorageError(
+                f"R2 Storage configuration is required when ASSET_STORAGE_BACKEND=r2; "
+                f"missing: {', '.join(missing)}"
+            )
+        return R2AssetStorageBackend(
+            endpoint_url=endpoint_url,
+            bucket_name=bucket_name,
+            access_key_id=access_key_id,
+            secret_access_key=secret_access_key,
+            region_name=region_name,
+        )
+
+    if backend not in {"", "supabase"}:
+        raise AssetStorageError(
+            f"Unsupported ASSET_STORAGE_BACKEND value '{backend}'"
+        )
+
     url = (env.get("SUPABASE_URL") or "").strip()
     key = (env.get("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
     bucket = (env.get("ASSET_STORAGE_BUCKET") or "").strip()

@@ -76,6 +76,16 @@
             <field name="name">Inqilab Read-Only</field>
         </record>
 
+        <!-- Viewer read-only access to stock.move (for Inventory Control reports & operational valuation) -->
+        <record model="ir.model.access" id="access_stock_move_readonly">
+            <field name="model">stock.move</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="False"/>
+            <field name="perm_create" eval="False"/>
+            <field name="perm_delete" eval="False"/>
+        </record>
+
         <record model="ir.model.access" id="access_asset_category_manager">
             <field name="model">inqilab.asset.category</field>
             <field name="group" ref="group_inqilab_asset_manager"/>
@@ -257,6 +267,301 @@
 
         <record model="ir.message" id="msg_attachment_key_unique">
             <field name="text">Attachment storage object key must be unique.</field>
+        </record>
+
+        <!-- Phase 3B-3E Model Access: global read-only baseline, manager full access, viewer read-only -->
+        <!-- Stock Reorder Rule -->
+        <record model="ir.model.access" id="access_stock_reorder_rule_global_readonly">
+            <field name="model">inqilab.stock.reorder_rule</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_reorder_rule_manager">
+            <field name="model">inqilab.stock.reorder_rule</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_reorder_rule_readonly">
+            <field name="model">inqilab.stock.reorder_rule</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Stock Adjustment Request -->
+        <record model="ir.model.access" id="access_stock_adjustment_request_global_readonly">
+            <field name="model">inqilab.stock.adjustment_request</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_adjustment_request_manager">
+            <field name="model">inqilab.stock.adjustment_request</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_adjustment_request_readonly">
+            <field name="model">inqilab.stock.adjustment_request</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Inventory Audit (append-only; Viewer read-only in Tryton, still BFF-gated by inventory:audit:read) -->
+        <record model="ir.model.access" id="access_inventory_audit_global_readonly">
+            <field name="model">inqilab.inventory.audit</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_inventory_audit_manager">
+            <field name="model">inqilab.inventory.audit</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_inventory_audit_readonly">
+            <field name="model">inqilab.inventory.audit</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Supplier -->
+        <record model="ir.model.access" id="access_supplier_global_readonly">
+            <field name="model">inqilab.supplier</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_supplier_manager">
+            <field name="model">inqilab.supplier</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_supplier_readonly">
+            <field name="model">inqilab.supplier</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Purchase Requisition & Line -->
+        <record model="ir.model.access" id="access_purchase_requisition_global_readonly">
+            <field name="model">inqilab.purchase.requisition</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_requisition_manager">
+            <field name="model">inqilab.purchase.requisition</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_requisition_readonly">
+            <field name="model">inqilab.purchase.requisition</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_requisition_line_global_readonly">
+            <field name="model">inqilab.purchase.requisition.line</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_requisition_line_manager">
+            <field name="model">inqilab.purchase.requisition.line</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_requisition_line_readonly">
+            <field name="model">inqilab.purchase.requisition.line</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Purchase Order & Line -->
+        <record model="ir.model.access" id="access_purchase_order_global_readonly">
+            <field name="model">inqilab.purchase.order</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_order_manager">
+            <field name="model">inqilab.purchase.order</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_order_readonly">
+            <field name="model">inqilab.purchase.order</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_order_line_global_readonly">
+            <field name="model">inqilab.purchase.order.line</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_order_line_manager">
+            <field name="model">inqilab.purchase.order.line</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_order_line_readonly">
+            <field name="model">inqilab.purchase.order.line</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Goods Received Note & Line -->
+        <record model="ir.model.access" id="access_goods_received_note_global_readonly">
+            <field name="model">inqilab.goods.received_note</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_goods_received_note_manager">
+            <field name="model">inqilab.goods.received_note</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_goods_received_note_readonly">
+            <field name="model">inqilab.goods.received_note</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_goods_received_note_line_global_readonly">
+            <field name="model">inqilab.goods.received_note.line</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_goods_received_note_line_manager">
+            <field name="model">inqilab.goods.received_note.line</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_goods_received_note_line_readonly">
+            <field name="model">inqilab.goods.received_note.line</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Purchase Return & Line -->
+        <record model="ir.model.access" id="access_purchase_return_global_readonly">
+            <field name="model">inqilab.purchase.return</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_return_manager">
+            <field name="model">inqilab.purchase.return</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_return_readonly">
+            <field name="model">inqilab.purchase.return</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_return_line_global_readonly">
+            <field name="model">inqilab.purchase.return.line</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_return_line_manager">
+            <field name="model">inqilab.purchase.return.line</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_purchase_return_line_readonly">
+            <field name="model">inqilab.purchase.return.line</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Stock Batch -->
+        <record model="ir.model.access" id="access_stock_batch_global_readonly">
+            <field name="model">inqilab.stock.batch</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_batch_manager">
+            <field name="model">inqilab.stock.batch</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_batch_readonly">
+            <field name="model">inqilab.stock.batch</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Inter-Warehouse Stock Transfer & Line -->
+        <record model="ir.model.access" id="access_stock_transfer_global_readonly">
+            <field name="model">inqilab.stock.transfer</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_transfer_manager">
+            <field name="model">inqilab.stock.transfer</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_transfer_readonly">
+            <field name="model">inqilab.stock.transfer</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_transfer_line_global_readonly">
+            <field name="model">inqilab.stock.transfer.line</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_transfer_line_manager">
+            <field name="model">inqilab.stock.transfer.line</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_stock_transfer_line_readonly">
+            <field name="model">inqilab.stock.transfer.line</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
+        </record>
+
+        <!-- Report Schedule (read-only for Viewer; mutations gated by report:schedule:manage) -->
+        <record model="ir.model.access" id="access_report_schedule_global_readonly">
+            <field name="model">inqilab.report.schedule</field>
+            <field name="perm_read" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_report_schedule_manager">
+            <field name="model">inqilab.report.schedule</field>
+            <field name="group" ref="group_inqilab_asset_manager"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.model.access" id="access_report_schedule_readonly">
+            <field name="model">inqilab.report.schedule</field>
+            <field name="group" ref="group_inqilab_readonly"/>
+            <field name="perm_read" eval="True"/>
         </record>
 
     </data>

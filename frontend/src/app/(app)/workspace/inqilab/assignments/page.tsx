@@ -234,16 +234,20 @@ export default function InqilabAssignmentsPage() {
                   </option>
                 ))}
               </select>
-              <div className="flex gap-2">
+              <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">
                 <input
                   type="date"
                   required
                   aria-label="Transfer effective date"
                   value={trDate}
                   onChange={(e) => setTrDate(e.target.value)}
-                  className="flex-1 rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm"
+                  className="min-w-0 flex-1 rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm"
                 />
-                <InqilabButton type="submit" isLoading={submitting}>
+                <InqilabButton
+                  type="submit"
+                  isLoading={submitting}
+                  className="w-full shrink-0 sm:w-auto"
+                >
                   Request
                 </InqilabButton>
               </div>

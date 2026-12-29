@@ -36,6 +36,19 @@ def _validate_location(location) -> None:
         raise UserError("Location must be a warehouse or storage location.")
 
 
+def _actor_for_record(rec) -> tuple[int | None, str]:
+    tx = Transaction()
+    uid = tx.user if tx.user and tx.user > 0 else None
+    subj = (
+        getattr(rec, "executed_by_subject", None)
+        or getattr(rec, "approved_by_subject", None)
+        or getattr(rec, "requested_by_subject", None)
+        or tx.context.get("_audit_actor_subject")
+        or (f"tryton-uid:{tx.user}" if tx.user else "system")
+    )
+    return uid, str(subj)
+
+
 def _record_audit(
     *,
     company_id: int,
@@ -163,7 +176,20 @@ class AssetAssignment(Workflow, ModelSQL, ModelView):
                     raise UserError("Assignments must be created in 'pending' state.")
                 v["state"] = "pending"
             prepared.append(v)
-        return super().create(prepared)
+        records = super().create(prepared)
+        if not Transaction().context.get("_skip_asset_audit"):
+            for rec in records:
+                uid, subj = _actor_for_record(rec)
+                _record_audit(
+                    company_id=rec.company.id,
+                    asset_id=rec.asset.id,
+                    event_type="assignment_created",
+                    actor_user_id=uid,
+                    actor_subject=subj,
+                    assignment_id=rec.id,
+                    detail=f"state={rec.state};employee_id={rec.employee.id};location_id={rec.location.id}",
+                )
+        return records
 
     @classmethod
     def write(cls, *args):
@@ -207,12 +233,34 @@ class AssetAssignment(Workflow, ModelSQL, ModelView):
                 raise UserError(
                     f"Asset '{asset.asset_code}' already has an active assignment."
                 )
+            if not tx.context.get("_skip_asset_audit"):
+                uid, subj = _actor_for_record(rec)
+                _record_audit(
+                    company_id=rec.company.id,
+                    asset_id=rec.asset.id,
+                    event_type="assignment_approved",
+                    actor_user_id=uid,
+                    actor_subject=subj,
+                    assignment_id=rec.id,
+                    detail=f"employee_id={rec.employee.id};location_id={rec.location.id}",
+                )
 
     @classmethod
     @ModelView.button
     @Workflow.transition("rejected")
     def reject(cls, assignments):
-        pass
+        if not Transaction().context.get("_skip_asset_audit"):
+            for rec in assignments:
+                uid, subj = _actor_for_record(rec)
+                _record_audit(
+                    company_id=rec.company.id,
+                    asset_id=rec.asset.id,
+                    event_type="assignment_rejected",
+                    actor_user_id=uid,
+                    actor_subject=subj,
+                    assignment_id=rec.id,
+                    detail=f"employee_id={rec.employee.id}",
+                )
 
     @classmethod
     @ModelView.button
@@ -223,6 +271,17 @@ class AssetAssignment(Workflow, ModelSQL, ModelView):
                 raise UserError("Return date is required when returning an assigned asset.")
             if rec.return_date < rec.effective_date:
                 raise UserError("Return date cannot be earlier than effective date.")
+            if not Transaction().context.get("_skip_asset_audit"):
+                uid, subj = _actor_for_record(rec)
+                _record_audit(
+                    company_id=rec.company.id,
+                    asset_id=rec.asset.id,
+                    event_type="assignment_returned",
+                    actor_user_id=uid,
+                    actor_subject=subj,
+                    assignment_id=rec.id,
+                    detail=f"return_date={rec.return_date};employee_id={rec.employee.id}",
+                )
 
 
 class AssetTransfer(Workflow, ModelSQL, ModelView):
@@ -331,7 +390,20 @@ class AssetTransfer(Workflow, ModelSQL, ModelView):
                     raise UserError("Transfers must be created in 'pending' state.")
                 v["state"] = "pending"
             prepared.append(v)
-        return super().create(prepared)
+        records = super().create(prepared)
+        if not Transaction().context.get("_skip_asset_audit"):
+            for rec in records:
+                uid, subj = _actor_for_record(rec)
+                _record_audit(
+                    company_id=rec.company.id,
+                    asset_id=rec.asset.id,
+                    event_type="transfer_created",
+                    actor_user_id=uid,
+                    actor_subject=subj,
+                    transfer_id=rec.id,
+                    detail=f"type={rec.transfer_type};from_location_id={rec.from_location.id};to_location_id={rec.to_location.id if rec.to_location else None}",
+                )
+        return records
 
     @classmethod
     def write(cls, *args):
@@ -411,12 +483,34 @@ class AssetTransfer(Workflow, ModelSQL, ModelView):
                             }
                         ]
                     )
+            if not tx.context.get("_skip_asset_audit"):
+                uid, subj = _actor_for_record(rec)
+                _record_audit(
+                    company_id=rec.company.id,
+                    asset_id=rec.asset.id,
+                    event_type="transfer_approved",
+                    actor_user_id=uid,
+                    actor_subject=subj,
+                    transfer_id=rec.id,
+                    detail=f"type={rec.transfer_type};from_location_id={rec.from_location.id};to_location_id={target_location_id}",
+                )
 
     @classmethod
     @ModelView.button
     @Workflow.transition("rejected")
     def reject(cls, transfers):
-        pass
+        if not Transaction().context.get("_skip_asset_audit"):
+            for rec in transfers:
+                uid, subj = _actor_for_record(rec)
+                _record_audit(
+                    company_id=rec.company.id,
+                    asset_id=rec.asset.id,
+                    event_type="transfer_rejected",
+                    actor_user_id=uid,
+                    actor_subject=subj,
+                    transfer_id=rec.id,
+                    detail=f"type={rec.transfer_type}",
+                )
 
 
 class AssetAuditLog(ModelSQL, ModelView):

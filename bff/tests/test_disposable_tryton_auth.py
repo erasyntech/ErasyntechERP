@@ -16,8 +16,6 @@ import sqlite3
 from pathlib import Path
 import pytest
 
-from trytond.transaction import Transaction
-
 os.environ.setdefault("TZ", "UTC")
 
 
@@ -26,7 +24,12 @@ def _create_test_database(tmp_path: Path) -> tuple[Path, str, Any]:
     
     Returns (conf_path, db_name, pool) where pool is the already-initialized Pool.
     """
-    db_name = "test_disposable_auth"
+    import uuid
+    import sqlite3
+    from pathlib import Path
+    
+    unique_id = uuid.uuid4().hex[:8]
+    db_name = f"test_disposable_auth_{unique_id}"
     os.environ["DB_NAME"] = db_name
     sqlite3.connect(tmp_path / f"{db_name}.sqlite").close()
 
@@ -36,10 +39,9 @@ def _create_test_database(tmp_path: Path) -> tuple[Path, str, Any]:
     )
 
     from trytond import config
+    config.update_etc(str(conf_path))
     from trytond.pool import Pool
     from trytond.tests.test_tryton import activate_module
-
-    config.update_etc(str(conf_path))
     # First activate modules (this creates DB and initializes pool)
     activate_module(["stock", "inqilab_asset"])
     # Then start the pool (registers classes) - this must be after activate_module
@@ -54,6 +56,7 @@ def _create_test_database(tmp_path: Path) -> tuple[Path, str, Any]:
 def _create_test_users(pool, db_name: str):
     """Create test users with different group assignments."""
     from trytond.transaction import Transaction
+    from trytond.pool import Pool
 
     with Transaction().start(db_name, 0, readonly=False) as tx:
         User = pool.get("res.user")
@@ -340,6 +343,7 @@ class TestDisposableTrytonAuth:
             
             # Debug: Check actual access rows for this model
             IrModelAccess = pool.get("ir.model.access")
+            from trytond.transaction import Transaction
             with Transaction().start(db_name, 0, readonly=True, check_access=False) as tx:
                 rows = IrModelAccess.search([("model", "=", model)])
                 print(f"Model {model}: {len(rows)} access rows")
@@ -474,6 +478,12 @@ class TestDisposableTrytonAuth:
                 assert _test_model_access(users["readonly"], pool, db_name, model, "read", company_id), f"ReadOnly read {model}"
                 assert _test_model_access(users["manager"], pool, db_name, model, "read", company_id), f"Manager read {model}"
                 assert _test_model_access(users["admin"], pool, db_name, model, "read", company_id), f"Admin read {model}"
+            elif model == "stock.move":
+                # access_stock_move_readonly grants ReadOnly READ access to stock.move (for Inventory Control reports)
+                assert not _test_model_access(users["groupless"], pool, db_name, model, "read", company_id), f"Groupless read {model}"
+                assert _test_model_access(users["readonly"], pool, db_name, model, "read", company_id), f"ReadOnly read {model}"
+                assert not _test_model_access(users["manager"], pool, db_name, model, "read", company_id), f"Manager read {model}"
+                assert not _test_model_access(users["admin"], pool, db_name, model, "read", company_id), f"Admin read {model}"
             else:
                 # Other stock models: global read=0, no group access -> NO access
                 assert not _test_model_access(users["groupless"], pool, db_name, model, "read", company_id), f"Groupless read {model}"
@@ -532,6 +542,7 @@ class TestDisposableTrytonAuth:
 
         # Debug: Check actual access rows for stock.inventory.line
         IrModelAccess = pool.get("ir.model.access")
+        from trytond.transaction import Transaction
         with Transaction().start(db_name, 0, readonly=True, check_access=False) as tx:
             rows = IrModelAccess.search([("model", "=", "stock.inventory.line")])
             print(f"stock.inventory.line access rows: {len(rows)}")
@@ -584,6 +595,7 @@ class TestDisposableTrytonAuth:
         ]
 
         for model in asset_models:
+            from trytond.transaction import Transaction
             with Transaction().start(db_name, 0, readonly=True, check_access=False) as tx:
                 rows = IrModelAccess.search([
                     ("model", "=", model),
@@ -613,6 +625,7 @@ class TestDisposableTrytonAuth:
         ]
 
         for model in asset_models:
+            from trytond.transaction import Transaction
             with Transaction().start(db_name, 0, readonly=True, check_access=False) as tx:
                 # Global rows with CRUD = True should not exist
                 rows = IrModelAccess.search([
@@ -643,6 +656,7 @@ class TestDisposableTrytonAuth:
         ]
 
         for model in models_with_rules:
+            from trytond.transaction import Transaction
             with Transaction().start(db_name, 0, readonly=True, check_access=False) as tx:
                 rules = IrRuleGroup.search([("model", "=", model)])
                 assert len(rules) > 0, f"No record rules found for {model}"
@@ -657,6 +671,7 @@ class TestDisposableTrytonAuth:
         ]
 
         for model in models_without_rules:
+            from trytond.transaction import Transaction
             with Transaction().start(db_name, 0, readonly=True, check_access=False) as tx:
                 rules = IrRuleGroup.search([("model", "=", model)])
                 assert len(rules) == 0, f"Expected no record rules for {model}, got {len(rules)}"
@@ -683,6 +698,7 @@ class TestDisposableTrytonAuth:
         ]
 
         for model in asset_models:
+            from trytond.transaction import Transaction
             with Transaction().start(db_name, 0, readonly=True, check_access=False) as tx:
                 # Global rows should still be exactly 1
                 global_rows = IrModelAccess.search([

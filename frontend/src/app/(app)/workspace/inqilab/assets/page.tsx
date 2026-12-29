@@ -370,13 +370,21 @@ export default function InqilabAssetsPage() {
                             </Link>
                           </td>
                           <td className="py-2.5 pr-3 text-[#6B7280]">
-                            {cat ? String(cat.name) : "—"}
+                            {cat && typeof cat === "object" && cat.name
+                              ? String(cat.name)
+                              : typeof a.category === "string" && a.category.trim()
+                                ? a.category
+                                : "—"}
                           </td>
                           <td className="py-2.5 pr-3 font-mono text-xs text-[#6B7280]">
                             {a.serial_number ? String(a.serial_number) : "—"}
                           </td>
                           <td className="py-2.5 pr-3 text-[#6B7280]">
-                            {loc ? String(loc.name) : "—"}
+                            {loc && typeof loc === "object" && loc.name
+                              ? String(loc.name)
+                              : typeof a.location === "string" && a.location.trim()
+                                ? a.location
+                                : "—"}
                           </td>
                           <td className="py-2.5 pr-3">
                             <InqilabStatusBadge status={st} />
