@@ -1,68 +1,44 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
-import { DemoBanner } from "@/components/ui/DemoBanner";
-import { INITIAL_CUSTOM_SERVICE_REQUESTS } from "@/lib/demo-data";
+import { Card, CardContent } from "@/components/ui/Card";
 
-export default function CompletedSolutionsPage() {
-  const completed = INITIAL_CUSTOM_SERVICE_REQUESTS.filter(
-    (r) => r.status === "Completed"
-  );
-
+export default function ServiceCompletedPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Completed"
-        description="Delivered and finalized custom ERP solutions for your workspace."
         breadcrumbs={[
-          { label: "ERP Workspace", href: "/erp" },
-          { label: "Custom Solutions", href: "/services" },
-          { label: "Completed" },
+          { label: "Customer Portal", href: "/portal" },
+          { label: "Custom Solutions", href: "/portal/custom-services" },
+          { label: "Completed Services" },
         ]}
+        title="Completed Services"
+        description="Browse delivered custom ERP solutions."
         actions={
-          <Link href="/services">
+          <Link href="/portal/custom-services">
             <Button variant="outline" size="sm">
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Back to Custom Solutions
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back
             </Button>
           </Link>
         }
       />
 
-      <DemoBanner
-        title="Demo Completed Solutions"
-        description="Completed solution entries below are demonstration examples."
-      />
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {completed.map((req) => (
-          <Card key={req.id}>
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <Badge tone="info">{req.targetModule}</Badge>
-                <Badge tone="success">{req.status}</Badge>
-              </div>
-              <CardTitle className="flex items-center gap-2 pt-2 text-base">
-                <CheckCircle2
-                  className="h-4 w-4 text-emerald-600"
-                  aria-hidden="true"
-                />
-                {req.title}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
-              <p>{req.requirements}</p>
-              <p className="pt-2 text-[11px] text-slate-500">
-                Delivered: {req.updatedAt}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <Card>
+        <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+          <CheckCircle2 className="h-8 w-8 text-[#0033CC] dark:text-[#00D4FF]" aria-hidden="true" />
+          <p className="text-sm font-medium text-slate-900 dark:text-white">
+            Completed service records are not currently available online.
+          </p>
+          <Link href="/contact">
+            <Button size="sm" variant="outline">Contact Sales</Button>
+          </Link>
+        </CardContent>
+      </Card>
     </div>
   );
 }

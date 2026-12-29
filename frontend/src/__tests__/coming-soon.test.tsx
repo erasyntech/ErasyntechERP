@@ -20,6 +20,9 @@ function LocaleTestHarness({ variant }: { variant: ComingSoonVariant }) {
   const { setLocale } = useLocale();
   return (
     <div>
+      <button type="button" onClick={() => setLocale("en-US")}>
+        Switch to English
+      </button>
       <button type="button" onClick={() => setLocale("bn-BD")}>
         Switch to Bangla
       </button>
@@ -60,6 +63,8 @@ describe("Public Coming Soon Pages", () => {
           <LocaleTestHarness variant={variant} />
         </LocaleProvider>
       );
+
+      fireEvent.click(screen.getByRole("button", { name: "Switch to English" }));
 
       expect(screen.getByRole("heading", { name: enTitle })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /Back to Home/i })).toHaveAttribute("href", "/");

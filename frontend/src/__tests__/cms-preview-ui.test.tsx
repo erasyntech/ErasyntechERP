@@ -97,7 +97,7 @@ describe("CMS Preview Button Navigation & Rendering", () => {
     } as unknown as Window;
     const openSpy = vi.spyOn(window, "open").mockReturnValue(fakePopup);
 
-    render(<CmsAdminClient />);
+    render(<CmsAdminClient platformPermissions={["cms:preview:create"]} />);
     const previewBtn = await screen.findByRole("button", { name: /preview/i });
     fireEvent.click(previewBtn);
 
@@ -119,7 +119,7 @@ describe("CMS Preview Button Navigation & Rendering", () => {
     });
     vi.spyOn(window, "open").mockReturnValue(null);
 
-    render(<CmsAdminClient />);
+    render(<CmsAdminClient platformPermissions={["cms:preview:create"]} />);
     const previewBtn = await screen.findByRole("button", { name: /preview/i });
     fireEvent.click(previewBtn);
 
@@ -143,7 +143,7 @@ describe("CMS Preview Button Navigation & Rendering", () => {
     } as unknown as Window;
     vi.spyOn(window, "open").mockReturnValue(fakePopup);
 
-    render(<CmsAdminClient />);
+    render(<CmsAdminClient platformPermissions={["cms:preview:create"]} />);
     const previewBtn = await screen.findByRole("button", { name: /preview/i });
     fireEvent.click(previewBtn);
 

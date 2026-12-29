@@ -60,7 +60,7 @@ export default function PortalWorkspaceSettingsPage() {
               <span className="font-mono font-medium text-slate-900 dark:text-slate-100">
                 {status === "authenticated" && session
                   ? session.context.tenant_id
-                  : "demo-tenant-001 (Preview)"}
+                  : "Sign in required"}
               </span>
             </div>
             <div className="flex justify-between border-b border-slate-100 pb-2 dark:border-slate-800">
@@ -68,7 +68,7 @@ export default function PortalWorkspaceSettingsPage() {
               <span className="font-medium text-slate-900 dark:text-slate-100">
                 {status === "authenticated" && session
                   ? `Company #${session.context.company_id}`
-                  : "Dhaka HQ (Demo)"}
+                  : "Sign in required"}
               </span>
             </div>
             <div className="flex justify-between">

@@ -66,21 +66,21 @@ export default function RegisterPage() {
           <ul className="space-y-2.5 pt-2 text-xs text-slate-700 dark:text-slate-300">
             <li className="flex items-start gap-2">
               <ShieldCheck
-                className="mt-0.5 h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#0033CC] dark:text-[#00D4FF]"
                 aria-hidden="true"
               />
               <span>Dedicated, isolated workspace for your organization</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#0033CC] dark:text-[#00D4FF]"
                 aria-hidden="true"
               />
               <span>Pre-configured industry module recommendations</span>
             </li>
             <li className="flex items-start gap-2">
               <CheckCircle2
-                className="mt-0.5 h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400"
+                className="mt-0.5 h-4 w-4 shrink-0 text-[#0033CC] dark:text-[#00D4FF]"
                 aria-hidden="true"
               />
               <span>Modular add-ons from the ERP Marketplace</span>
@@ -102,10 +102,10 @@ export default function RegisterPage() {
                 {submitted && (
                   <div
                     role="status"
-                    className="rounded-lg border border-teal-200 bg-teal-50 p-3.5 text-xs text-teal-950 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-100"
+                    className="rounded-lg border border-[#0033CC]/30 bg-[#EEF2FF] p-3.5 text-xs text-slate-900 dark:border-[#0033CC]/60 dark:bg-[#080D24] dark:text-slate-100"
                   >
                     <p className="font-semibold">
-                      Demo Validation Passed (No Account Created)
+                      Organization Details Validated
                     </p>
                     <p className="mt-1">
                       Your organization details are valid. Continue to{" "}
@@ -156,7 +156,7 @@ export default function RegisterPage() {
                     id="reg-name"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Amina Rahman"
+                    placeholder="Full name"
                     hasError={Boolean(errors.fullName)}
                   />
                 </FormField>
@@ -203,7 +203,7 @@ export default function RegisterPage() {
                   Already have a BFF workspace account?{" "}
                   <Link
                     href="/login"
-                    className="font-medium text-teal-700 hover:underline dark:text-teal-400"
+                    className="font-medium text-[#001A99] hover:underline dark:text-[#00D4FF]"
                   >
                     Sign in
                   </Link>

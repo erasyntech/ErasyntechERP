@@ -17,9 +17,9 @@ const COPY = {
       "One platform, isolated tenant databases, industry-ready packages. Modules shown here are illustrative Phase-1 previews; live activation requires a subscribed organization workspace.",
     viewDetails: "View module",
     browseMarketplace: "Open Full Marketplace",
-    viewPricing: "See illustrative pricing",
+    viewPricing: "Contact Sales",
     integrityNotice:
-      "Current status: Phase-1 UI foundation. Tryton backend modules are not yet connected. Marketplace entries are illustrative previews.",
+      "Modular capabilities are provisioned per subscribed organization workspace. Contact Sales for availability and onboarding.",
     inqilabBadge: "Authenticated Workspace · Inqilab Inventory",
     inqilabTitle: "Inqilab Inventory Workspace",
     inqilabDescription:
@@ -80,7 +80,7 @@ export default function ProductsPage() {
         className="mt-8 border border-slate-200 rounded-xl bg-slate-50 dark:border-slate-700 dark:bg-slate-900 p-6 md:p-8"
       >
         <div className="flex flex-col md:flex-row md:items-center gap-6">
-          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-900/30 dark:text-teal-300">
+          <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-[#EEF2FF] text-[#001A99] dark:bg-[#080D24] dark:text-[#00D4FF]">
             <Package className="h-6 w-6" aria-hidden="true" />
           </div>
           <div className="space-y-2">
@@ -124,7 +124,7 @@ export default function ProductsPage() {
               </p>
               <Link
                 href={`/marketplace/${mod.slug}`}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-teal-700 hover:text-teal-800 dark:text-teal-400"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#001A99] hover:text-[#001A99] dark:text-[#00D4FF]"
               >
                 {c.viewDetails}
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />

@@ -58,14 +58,14 @@ export default function LandingPage() {
       <section className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
         <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-20">
           <div className="space-y-6 lg:col-span-7">
-            <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800 dark:border-teal-800 dark:bg-teal-950/60 dark:text-teal-300">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#0033CC]/30 bg-[#EEF2FF] px-3 py-1 text-xs font-medium text-[#001A99] dark:border-[#0033CC]/60 dark:bg-[#080D24] dark:text-[#00D4FF]">
               <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
               <span>{c.heroBadge}</span>
             </div>
 
             <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl dark:text-white">
               {c.heroTitleLead}{" "}
-              <span className="text-teal-600 dark:text-teal-400">
+              <span className="text-[#0033CC] dark:text-[#00D4FF]">
                 {c.heroTitleAccent}
               </span>
             </h1>
@@ -135,7 +135,7 @@ export default function LandingPage() {
               <CardContent className="space-y-4 pt-5 text-xs">
                 <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
                   <Database
-                    className="mt-0.5 h-4 w-4 shrink-0 text-teal-400"
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[#00D4FF]"
                     aria-hidden="true"
                   />
                   <div>
@@ -150,7 +150,7 @@ export default function LandingPage() {
                 </div>
                 <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
                   <Layers
-                    className="mt-0.5 h-4 w-4 shrink-0 text-teal-400"
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[#00D4FF]"
                     aria-hidden="true"
                   />
                   <div>
@@ -165,7 +165,7 @@ export default function LandingPage() {
                 </div>
                 <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
                   <Lock
-                    className="mt-0.5 h-4 w-4 shrink-0 text-teal-400"
+                    className="mt-0.5 h-4 w-4 shrink-0 text-[#00D4FF]"
                     aria-hidden="true"
                   />
                   <div>
@@ -188,7 +188,7 @@ export default function LandingPage() {
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#001A99] dark:text-[#00D4FF]">
               Hybrid Onboarding Model
             </p>
             <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
@@ -212,7 +212,7 @@ export default function LandingPage() {
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between gap-2">
                   <Building2
-                    className="h-4 w-4 text-teal-600 dark:text-teal-400"
+                    className="h-4 w-4 text-[#0033CC] dark:text-[#00D4FF]"
                     aria-hidden="true"
                   />
                   <Badge tone="neutral">{ind.recommendedTier}</Badge>
@@ -242,7 +242,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#001A99] dark:text-[#00D4FF]">
                 ERP Service Marketplace
               </p>
               <h2 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
@@ -264,20 +264,20 @@ export default function LandingPage() {
           <div className="mt-8 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
             {featuredModules.map((mod) => (
               <Link key={mod.slug} href={`/marketplace/${mod.slug}`}>
-                <Card className="h-full transition-colors hover:border-teal-500/70">
+                <Card className="h-full transition-colors hover:border-[#0033CC]/70">
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between gap-2">
                       <Badge tone="info">{mod.category}</Badge>
                       <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                        Demo: ${mod.illustrativeMonthlyUsd}/mo
+                        Contact Sales
                       </span>
                     </div>
                     <CardTitle className="pt-2 text-base">{mod.name}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-3 text-xs text-slate-600 dark:text-slate-400">
                     <p>{mod.shortDescription}</p>
-                    <p className="font-medium text-teal-700 dark:text-teal-400">
-                      Inspect module & preview →
+                    <p className="font-medium text-[#001A99] dark:text-[#00D4FF]">
+                      Learn more →
                     </p>
                   </CardContent>
                 </Card>
@@ -291,7 +291,7 @@ export default function LandingPage() {
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-5">
-            <p className="text-xs font-semibold uppercase tracking-wider text-teal-700 dark:text-teal-400">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#001A99] dark:text-[#00D4FF]">
               Commercial & Custom Delivery
             </p>
             <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
@@ -305,21 +305,21 @@ export default function LandingPage() {
             <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-300">
               <li className="flex items-center gap-2">
                 <CheckCircle2
-                  className="h-4 w-4 text-teal-600 dark:text-teal-400"
+                  className="h-4 w-4 text-[#0033CC] dark:text-[#00D4FF]"
                   aria-hidden="true"
                 />
                 Bangladesh & international tax/compliance readiness
               </li>
               <li className="flex items-center gap-2">
                 <Globe2
-                  className="h-4 w-4 text-teal-600 dark:text-teal-400"
+                  className="h-4 w-4 text-[#0033CC] dark:text-[#00D4FF]"
                   aria-hidden="true"
                 />
                 Bilingual English (en-US) and Bangla (bn-BD) interface
               </li>
               <li className="flex items-center gap-2">
                 <Wrench
-                  className="h-4 w-4 text-teal-600 dark:text-teal-400"
+                  className="h-4 w-4 text-[#0033CC] dark:text-[#00D4FF]"
                   aria-hidden="true"
                 />
                 Dedicated Custom Services for tailored business workflows
@@ -328,7 +328,7 @@ export default function LandingPage() {
             <div className="flex flex-wrap gap-3 pt-2">
               <Link href="/pricing">
                 <Button variant="outline" size="sm">
-                  Compare Plans (Demo)
+                  Compare Plans
                 </Button>
               </Link>
               <Link href="/contact">
@@ -345,7 +345,7 @@ export default function LandingPage() {
                 key={tier.id}
                 className={
                   tier.highlighted
-                    ? "border-teal-600 ring-1 ring-teal-600/20 dark:border-teal-500"
+                    ? "border-[#0033CC] ring-1 ring-[#0033CC]/20 dark:border-[#0033CC]"
                     : undefined
                 }
               >

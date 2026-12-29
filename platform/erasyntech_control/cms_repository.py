@@ -703,6 +703,87 @@ class PostgresCmsRepository:
                 raise CmsError(f"Referenced media asset {aid} is not CLEAN/publishable", 409, "media_not_clean")
 
     # ---- Workflow, Schedule, Emergency Unpublish & Restore ----
+    def permanently_delete_draft(self, *, page_id: str, actor_id: str, actor_role: str) -> dict[str, Any]:
+        with self._connect() as conn, conn.transaction():
+            page = conn.execute("select * from cms_page where id = %s for update", (page_id,)).fetchone()
+            if not page:
+                raise CmsError("Page not found", 404, "not_found")
+            if page["status"] not in ("DRAFT", "ARCHIVED"):
+                raise CmsError("Only DRAFT or ARCHIVED pages can be permanently deleted", 409, "invalid_state")
+            prev_status = page["status"]
+            tokens_deleted = conn.execute("delete from cms_preview_token where page_id = %s", (page_id,)).rowcount
+            revs = conn.execute("select id from cms_content_revision where page_id = %s", (page_id,)).fetchall()
+            rev_ids = [r["id"] for r in revs]
+            translations_deleted = 0
+            for rid in rev_ids:
+                translations_deleted += conn.execute(
+                    "delete from cms_content_translation where revision_id = %s", (rid,)
+                ).rowcount
+            revisions_deleted = conn.execute(
+                "delete from cms_content_revision where page_id = %s", (page_id,)
+            ).rowcount
+            conn.execute("delete from cms_page where id = %s", (page_id,))
+            self._audit(
+                conn,
+                event_type="cms_draft_permanently_deleted",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                entity_type="cms_page",
+                entity_id=page_id,
+                outcome="success",
+                detail={
+                    "previous_status": prev_status,
+                    "preview_tokens_deleted": tokens_deleted,
+                    "translations_deleted": translations_deleted,
+                    "revisions_deleted": revisions_deleted,
+                },
+            )
+            return {
+                "deleted": True,
+                "page_id": page_id,
+                "previous_status": prev_status,
+                "preview_tokens_deleted": tokens_deleted,
+                "translations_deleted": translations_deleted,
+                "revisions_deleted": revisions_deleted,
+            }
+
+    def delete_draft(self, *, page_id: str, actor_id: str, actor_role: str) -> dict[str, Any]:
+        with self._connect() as conn, conn.transaction():
+            page = conn.execute("select * from cms_page where id = %s for update", (page_id,)).fetchone()
+            if not page:
+                raise CmsError("Page not found", 404, "not_found")
+            if page["status"] == "ARCHIVED":
+                return self._build_admin_page(conn, page)
+            if page["status"] != "DRAFT":
+                raise CmsError("Only DRAFT pages can be deleted", 409, "invalid_state")
+            rev_id = str(page["current_revision_id"]) if page["current_revision_id"] else None
+            updated = conn.execute(
+                "update cms_page set status = 'ARCHIVED', version = version + 1, updated_at = now() where id = %s returning *",
+                (page_id,),
+            ).fetchone()
+            self._record_workflow(
+                conn,
+                entity_type="cms_page",
+                entity_id=page_id,
+                revision_id=rev_id,
+                from_state="DRAFT",
+                to_state="ARCHIVED",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                note="draft_deleted",
+            )
+            self._audit(
+                conn,
+                event_type="cms_draft_deleted",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                entity_type="cms_page",
+                entity_id=page_id,
+                outcome="success",
+                detail={"from_state": "DRAFT", "to_state": "ARCHIVED"},
+            )
+            return self._build_admin_page(conn, updated)
+
     def submit_for_review(self, *, page_id: str, actor_id: str, actor_role: str) -> dict[str, Any]:
         with self._connect() as conn, conn.transaction():
             page = conn.execute("select * from cms_page where id = %s for update", (page_id,)).fetchone()
@@ -723,6 +804,55 @@ class PostgresCmsRepository:
                 to_state="IN_REVIEW",
                 actor_id=actor_id,
                 actor_role=actor_role,
+            )
+            return self._build_admin_page(conn, updated)
+
+    def reject_page(self, *, page_id: str, actor_id: str, actor_role: str, note: str) -> dict[str, Any]:
+        reason = (note or "").strip()
+        if not reason:
+            raise CmsError("Rejection reason is required", 400, "reason_required")
+        with self._connect() as conn, conn.transaction():
+            page = conn.execute("select * from cms_page where id = %s for update", (page_id,)).fetchone()
+            if not page or page["status"] != "IN_REVIEW" or not page["current_revision_id"]:
+                raise CmsError("Only IN_REVIEW pages can be rejected", 409, "invalid_state")
+            rev_id = str(page["current_revision_id"])
+            rev = conn.execute("select * from cms_content_revision where id = %s", (rev_id,)).fetchone()
+            if actor_id in (rev["created_by"], rev["submitted_by"]):
+                self._audit(
+                    conn,
+                    event_type="cms_four_eyes_violation",
+                    actor_id=actor_id,
+                    actor_role=actor_role,
+                    entity_type="cms_page",
+                    entity_id=page_id,
+                    outcome="denied",
+                    detail={"action": "reject"},
+                )
+                raise CmsError("Four-eyes violation: author/submitter cannot reject own revision", 403, "four_eyes_violation")
+            updated = conn.execute(
+                "update cms_page set status = 'DRAFT', version = version + 1, updated_at = now() where id = %s returning *",
+                (page_id,),
+            ).fetchone()
+            self._record_workflow(
+                conn,
+                entity_type="cms_page",
+                entity_id=page_id,
+                revision_id=rev_id,
+                from_state="IN_REVIEW",
+                to_state="DRAFT",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                note=reason,
+            )
+            self._audit(
+                conn,
+                event_type="cms_page_rejected",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                entity_type="cms_page",
+                entity_id=page_id,
+                outcome="success",
+                detail={"revision_id": rev_id, "from_state": "IN_REVIEW", "to_state": "DRAFT", "reason": reason},
             )
             return self._build_admin_page(conn, updated)
 

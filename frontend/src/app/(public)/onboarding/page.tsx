@@ -97,7 +97,7 @@ export default function OnboardingPage() {
             className={cn(
               "rounded-lg border px-3 py-2.5 text-left text-xs font-semibold transition-colors cursor-pointer",
               step === item.num
-                ? "border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-500 dark:bg-teal-950/60 dark:text-teal-200"
+                ? "border-[#0033CC] bg-[#EEF2FF] text-[#001A99] dark:border-[#0033CC] dark:bg-[#080D24] dark:text-[#00D4FF]"
                 : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400"
             )}
           >
@@ -123,7 +123,7 @@ export default function OnboardingPage() {
                     className={cn(
                       "rounded-xl border p-4 text-left transition-colors cursor-pointer",
                       active
-                        ? "border-teal-600 bg-teal-50/70 dark:border-teal-500 dark:bg-teal-950/40"
+                        ? "border-[#0033CC] bg-[#EEF2FF]/70 dark:border-[#0033CC] dark:bg-[#080D24]"
                         : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900"
                     )}
                   >
@@ -179,7 +179,7 @@ export default function OnboardingPage() {
                     className={cn(
                       "flex items-start justify-between gap-2 rounded-xl border p-3.5 text-left transition-colors cursor-pointer",
                       checked
-                        ? "border-teal-600 bg-teal-50/60 dark:border-teal-500 dark:bg-teal-950/30"
+                        ? "border-[#0033CC] bg-[#EEF2FF]/60 dark:border-[#0033CC] dark:bg-[#080D24]"
                         : "border-slate-200 bg-white hover:border-slate-300 dark:border-slate-800 dark:bg-slate-900"
                     )}
                   >
@@ -200,7 +200,7 @@ export default function OnboardingPage() {
                       className={cn(
                         "flex h-5 w-5 shrink-0 items-center justify-center rounded border",
                         checked
-                          ? "border-teal-600 bg-teal-600 text-white"
+                          ? "border-[#0033CC] bg-[#0033CC] text-white"
                           : "border-slate-300 dark:border-slate-700"
                       )}
                     >
@@ -273,7 +273,7 @@ export default function OnboardingPage() {
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs dark:border-slate-800 dark:bg-slate-950/60">
               <p className="font-semibold text-slate-900 dark:text-white">
-                Configuration Summary (Demo Preview)
+                Configuration Summary
               </p>
               <p className="mt-1 text-slate-600 dark:text-slate-400">
                 Industry: <strong>{selectedIndustry.name}</strong> · Suggested
@@ -293,10 +293,10 @@ export default function OnboardingPage() {
             {completed && (
               <div
                 role="status"
-                className="flex items-start gap-3 rounded-xl border border-teal-200 bg-teal-50 p-4 text-xs text-teal-950 dark:border-teal-800 dark:bg-teal-950/40 dark:text-teal-100"
+                className="flex items-start gap-3 rounded-xl border border-[#0033CC]/30 bg-[#EEF2FF] p-4 text-xs text-slate-900 dark:border-[#0033CC]/60 dark:bg-[#080D24] dark:text-slate-100"
               >
                 <CheckCircle2
-                  className="mt-0.5 h-4 w-4 shrink-0 text-teal-600 dark:text-teal-400"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-[#0033CC] dark:text-[#00D4FF]"
                   aria-hidden="true"
                 />
                 <div>
@@ -325,7 +325,7 @@ export default function OnboardingPage() {
                 Back
               </Button>
               <Button onClick={() => setCompleted(true)}>
-                Complete Demo Onboarding
+                Complete Onboarding Setup
               </Button>
             </div>
           </CardContent>

@@ -57,12 +57,13 @@ try {
     "src/app/globals.css",
     "src/app/page.tsx",
     "src/app/(public)/layout.tsx",
+    "src/app/(public)/marketplace/layout.tsx",
     "src/app/(public)/marketplace/page.tsx",
   ]) {
     copyFiltered(path.join(frontendDir, appFile), path.join(stageDir, appFile));
   }
 
-  for (const pubDir of ["about", "products", "contact", "pricing", "onboarding"]) {
+  for (const pubDir of ["about", "products", "contact", "pricing", "onboarding", "privacy", "terms"]) {
     copyFiltered(
       path.join(frontendDir, "src/app/(public)", pubDir),
       path.join(stageDir, "src/app/(public)", pubDir)
@@ -112,6 +113,15 @@ try {
       "utf8"
     );
   }
+
+  // Honest Coming Soon page for /forgot-password in static export (no BFF attached).
+  const forgotDir = path.join(stageDir, "src/app/(public)", "forgot-password");
+  fs.mkdirSync(forgotDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(forgotDir, "page.tsx"),
+    `import Link from "next/link";\n\nexport default function Page() {\n  return (\n    <div className="mx-auto max-w-xl space-y-4 px-4 py-16 text-center">\n      <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Password Reset — Coming Soon</h1>\n      <p className="text-sm text-slate-600 dark:text-slate-400">\n        Self-service password recovery is not available in this static preview. For assistance, email info.erasyntech@gmail.com.\n      </p>\n      <Link href="/contact" className="inline-block text-sm font-medium text-teal-700 hover:underline dark:text-teal-400">\n        Contact Us\n      </Link>\n    </div>\n  );\n}\n`,
+    "utf8"
+  );
 
   const nmDir = path.join(frontendDir, "node_modules");
   const nextBin = path.join(nmDir, "next", "dist", "bin", "next");

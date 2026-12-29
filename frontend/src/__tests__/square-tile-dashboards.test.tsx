@@ -74,11 +74,14 @@ describe("Interactive Square Tile Launchers & Dedicated Dashboards", () => {
   });
 
   it("renders dedicated Customer Portal dashboards with breadcrumbs and no cross-domain leakage", () => {
-    const { unmount } = render(<PortalSubscriptionPage />);
+    const { unmount } = render(
+      <AuthProvider>
+        <PortalSubscriptionPage />
+      </AuthProvider>
+    );
     expect(
-      screen.getByRole("heading", { name: "My Subscription" })
+      screen.getByRole("heading", { name: "Subscription Management" })
     ).toBeInTheDocument();
-    expect(screen.getByText("Business Plan")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Customer Portal" })).toHaveAttribute(
       "href",
       "/portal"
@@ -86,35 +89,54 @@ describe("Interactive Square Tile Launchers & Dedicated Dashboards", () => {
     expect(screen.queryByText("Recent Billing History")).not.toBeInTheDocument();
     unmount();
 
-    const billing = render(<PortalBillingPage />);
+    const billing = render(
+      <AuthProvider>
+        <PortalBillingPage />
+      </AuthProvider>
+    );
     expect(
-      screen.getByRole("heading", { name: "Billing & Payments" })
+      screen.getByRole("heading", { name: "Billing & Invoices" })
     ).toBeInTheDocument();
-    expect(screen.getByText("SUB-DEMO-2026-12")).toBeInTheDocument();
     expect(screen.queryByText("Team Management")).not.toBeInTheDocument();
     billing.unmount();
 
-    const usage = render(<PortalUsagePage />);
+    const usage = render(
+      <AuthProvider>
+        <PortalUsagePage />
+      </AuthProvider>
+    );
     expect(
-      screen.getByRole("heading", { name: "Usage & Resources" })
+      screen.getByRole("heading", { name: "Usage & Quotas" })
     ).toBeInTheDocument();
     usage.unmount();
 
-    const modules = render(<PortalModulesPage />);
+    const modules = render(
+      <AuthProvider>
+        <PortalModulesPage />
+      </AuthProvider>
+    );
     expect(
       screen.getByRole("heading", { name: "My Modules" })
     ).toBeInTheDocument();
     modules.unmount();
 
-    const explore = render(<PortalExplorePage />);
+    const explore = render(
+      <AuthProvider>
+        <PortalExplorePage />
+      </AuthProvider>
+    );
     expect(
-      screen.getByRole("heading", { name: "Explore Services" })
+      screen.getByRole("heading", { name: "Explore Modules" })
     ).toBeInTheDocument();
     explore.unmount();
 
-    const team = render(<PortalTeamPage />);
+    const team = render(
+      <AuthProvider>
+        <PortalTeamPage />
+      </AuthProvider>
+    );
     expect(
-      screen.getByRole("heading", { name: "Team Management" })
+      screen.getByRole("heading", { name: "Team & Access" })
     ).toBeInTheDocument();
     team.unmount();
 

@@ -53,14 +53,14 @@ export default function MarketplacePage() {
           Modular ERP Services
         </h1>
         <p className="max-w-2xl text-sm text-slate-600 dark:text-slate-400">
-          Discover all 10 Erasyntech ERP modules. Inspect capabilities,
-          interactive previews, and illustrative subscription tiers.
+          Discover all 10 Erasyntech ERP modules. Inspect capabilities and
+          choose the right combination for your organization.
         </p>
       </div>
 
       <DemoBanner
-        title="Illustrative Catalogue & Previews"
-        description="Module pricing and dashboard previews are illustrative demos. Final module activation requires subscription confirmation."
+        title="Available Modules"
+        description="Contact Sales for module availability, tailored packaging, and commercial quotations."
       />
 
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -102,16 +102,15 @@ export default function MarketplacePage() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
         {filtered.map((mod) => (
-          <Card key={mod.slug} className="flex flex-col justify-between">
+          <Card key={mod.slug} className="flex min-w-0 flex-col justify-between">
             <div>
               <CardHeader className="pb-3">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <Badge tone="info">{mod.category}</Badge>
-                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    ${mod.illustrativeMonthlyUsd}/mo{" "}
-                    <span className="font-normal text-slate-400">(Demo)</span>
+                  <span className="text-xs font-semibold text-[#001A99] dark:text-slate-300">
+                    Contact Sales
                   </span>
                 </div>
                 <CardTitle className="pt-2 text-lg">{mod.name}</CardTitle>
@@ -135,7 +134,7 @@ export default function MarketplacePage() {
               </CardContent>
             </div>
 
-            <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-5 py-3 dark:border-slate-800">
               <div className="flex items-center gap-2">
                 <Badge tone="neutral">
                   {t("marketing.previewBackendPending")}

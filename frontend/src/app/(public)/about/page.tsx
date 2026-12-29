@@ -99,7 +99,7 @@ export default function AboutPage() {
           return (
             <Card key={pillar.title}>
               <CardHeader>
-                <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-lg bg-teal-50 text-teal-700 dark:bg-teal-950 dark:text-teal-300">
+                <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-lg bg-[#EEF2FF] text-[#001A99] dark:bg-[#080D24] dark:text-[#00D4FF]">
                   <Icon className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <CardTitle>{pillar.title}</CardTitle>

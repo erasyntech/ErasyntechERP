@@ -285,6 +285,34 @@ def create_cms_router(
         except CmsError as exc:
             raise _handle_cms_error(exc) from exc
 
+    @router.delete("/api/v1/admin/cms/pages/{page_id}/permanent")
+    def admin_permanently_delete_draft(
+        page_id: str,
+        session: SessionRecord = Depends(
+            require_platform_access(PlatformPermission.CMS_PAGE_WRITE, write=True)
+        ),
+    ) -> dict[str, Any]:
+        try:
+            return cms_service.permanently_delete_draft(
+                page_id=page_id, actor_id=session.subject, actor_role=session.role_name
+            )
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+
+    @router.delete("/api/v1/admin/cms/pages/{page_id}")
+    def admin_delete_draft(
+        page_id: str,
+        session: SessionRecord = Depends(
+            require_platform_access(PlatformPermission.CMS_PAGE_WRITE, write=True)
+        ),
+    ) -> dict[str, Any]:
+        try:
+            return cms_service.delete_draft(
+                page_id=page_id, actor_id=session.subject, actor_role=session.role_name
+            )
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+
     @router.post("/api/v1/admin/cms/pages/{page_id}/submit-review")
     def admin_submit_review(
         page_id: str,
@@ -295,6 +323,24 @@ def create_cms_router(
         try:
             return cms_service.submit_for_review(
                 page_id=page_id, actor_id=session.subject, actor_role=session.role_name
+            )
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+
+    @router.post("/api/v1/admin/cms/pages/{page_id}/reject")
+    def admin_reject_page(
+        page_id: str,
+        body: CmsDecisionNoteBody = CmsDecisionNoteBody(),
+        session: SessionRecord = Depends(
+            require_platform_access(PlatformPermission.CMS_PAGE_REVIEW, write=True)
+        ),
+    ) -> dict[str, Any]:
+        try:
+            return cms_service.reject_page(
+                page_id=page_id,
+                actor_id=session.subject,
+                actor_role=session.role_name,
+                note=body.note,
             )
         except CmsError as exc:
             raise _handle_cms_error(exc) from exc

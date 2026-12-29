@@ -592,10 +592,10 @@ def build_secret_store(
     env_name = (environment or os.environ.get("ERASYNTECH_ENV", "development")).strip().lower()
     backend = os.environ.get("ERASYNTECH_SECRET_BACKEND", "").strip().lower()
 
-    if env_name in {"production", "prod", "staging"}:
+    if env_name in {"production", "prod", "staging", "preview"}:
         if backend == "file":
             raise SecretStoreError(
-                "FileSecretStore is prohibited in production/staging environments (OQ-014)"
+                "FileSecretStore is prohibited in production/staging/preview environments (OQ-014)"
             )
         if backend == "environment":
             return EnvironmentSecretStore()
@@ -603,7 +603,7 @@ def build_secret_store(
             aws_store = AwsSecretsManagerStore.from_env(client=aws_client)
             return SchemeRoutingSecretStore(aws_store=aws_store, _default_store=aws_store)
         raise SecretStoreError(
-            "Production/staging requires explicit ERASYNTECH_SECRET_BACKEND=environment "
+            "Production/staging/preview requires explicit ERASYNTECH_SECRET_BACKEND=environment "
             "or ERASYNTECH_SECRET_BACKEND=secretsmanager (OQ-014)"
         )
 
