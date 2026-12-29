@@ -8,7 +8,6 @@ import {
   Image as ImageIcon,
   Link2,
   QrCode,
-  ScanBarcode,
   ShieldCheck,
   Trash2,
   Upload,
@@ -305,13 +304,13 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
             </dl>
           </InqilabCard>
 
-          {/* QR Code, Barcode, Warranty & Disposal */}
+          {/* QR Code, Warranty & Disposal */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <InqilabCard>
               <div className="mb-3 flex items-center gap-2">
                 <QrCode className="h-4 w-4 text-[#B91C1C]" aria-hidden="true" />
                 <h2 className="text-sm font-semibold text-[#111827]">
-                  Asset QR Code &amp; Barcode
+                  Asset QR Code
                 </h2>
               </div>
               <div className="flex flex-col items-center gap-3 rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] p-4">
@@ -320,17 +319,6 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
                   alt={`QR code for ${String(asset.asset_code)}`}
                   className="h-36 w-36 object-contain"
                 />
-                <div className="w-full border-t border-[#E5E7EB] pt-3">
-                  <div className="mb-1.5 flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#374151]">
-                    <ScanBarcode className="h-3.5 w-3.5 text-[#B91C1C]" aria-hidden="true" />
-                    1D Barcode (Code 128)
-                  </div>
-                  <AuthenticatedSvgImage
-                    url={bffApi.inqilab.assetBarcodeUrl(assetId, "svg")}
-                    alt={`Barcode for ${String(asset.asset_code)}`}
-                    className="mx-auto h-20 w-full max-w-[260px] object-contain"
-                  />
-                </div>
                 <p className="font-mono text-xs font-semibold text-[#111827]">
                   {String(asset.asset_code)}
                 </p>
@@ -342,15 +330,6 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
                     <InqilabButton variant="outline" size="sm">
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       QR SVG
-                    </InqilabButton>
-                  </a>
-                  <a
-                    href={bffApi.inqilab.assetBarcodeUrl(assetId, "svg")}
-                    download={`${String(asset.asset_code)}-barcode.svg`}
-                  >
-                    <InqilabButton variant="outline" size="sm">
-                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      Barcode SVG
                     </InqilabButton>
                   </a>
                   <InqilabButton

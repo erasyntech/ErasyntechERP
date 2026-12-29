@@ -668,8 +668,6 @@ export const bffApi = {
       }),
     assetQrUrl: (assetId: number, format: "svg" | "json" = "svg") =>
       buildBffUrl(`/api/v1/assets/${assetId}/qr?format=${format}`),
-    assetBarcodeUrl: (assetId: number, format: "svg" | "json" = "svg") =>
-      buildBffUrl(`/api/v1/assets/${assetId}/barcode?format=${format}`),
     exportQrLabelsPdf: async (assetIds: number[]): Promise<Blob> => {
       const headers = new Headers({ "Content-Type": "application/json" });
       if (cachedCsrfToken) headers.set("X-CSRF-Token", cachedCsrfToken);
