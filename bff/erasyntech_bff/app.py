@@ -3896,4 +3896,38 @@ def create_bff_app(
     app.state.cms_service = resolved_cms_service
     app.include_router(create_cms_router(sessions=sessions, cms_service=resolved_cms_service))
 
+    from .contact_routes import (
+        InMemoryContactRepository,
+        PostgresContactRepository,
+        build_contact_router,
+    )
+
+    control_dsn = os.environ.get("ERASYNTECH_CONTROL_DSN", "").strip()
+    contact_repo = (
+        PostgresContactRepository(control_dsn)
+        if control_dsn and os.environ.get("ERASYNTECH_ENV", "").lower() in {"preview", "staging", "production"}
+        else InMemoryContactRepository()
+    )
+    class _ContactAuditSink:
+        @staticmethod
+        def record(**kwargs: Any) -> None:
+            emit_audit_event(
+                event=str(kwargs.get("event_type", "contact_event")),
+                outcome=str(kwargs.get("outcome", "success")),
+                subject=str(kwargs.get("subject", "public")),
+                tenant_id=str(kwargs["tenant_id"]) if kwargs.get("tenant_id") else None,
+                company_id=kwargs.get("company_id"),
+                detail=kwargs.get("detail") or {},
+            )
+
+    app.state.contact_repository = contact_repo
+    app.include_router(
+        build_contact_router(
+            repository=contact_repo,
+            rate_limiter=rate_limiter,
+            audit_sink=_ContactAuditSink(),
+            require_session=require_authenticated_session,
+        )
+    )
+
     return app

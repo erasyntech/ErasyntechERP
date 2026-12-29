@@ -19,7 +19,7 @@ export interface ButtonProps
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    "bg-teal-600 text-white hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400 shadow-xs",
+    "bg-gradient-to-r from-[#0033CC] to-[#5A00D6] text-white hover:from-[#001A99] hover:to-[#5A00D6] shadow-sm focus-visible:ring-2 focus-visible:ring-[#00D4FF] focus-visible:ring-offset-2",
   secondary:
     "bg-slate-900 text-white hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-200",
   outline:

@@ -46,11 +46,11 @@ export function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
   const displayName =
     status === "authenticated" && session
       ? session.user.display_name
-      : "Guest Preview";
+      : "Guest Access";
   const roleLabel =
     status === "authenticated" && session
       ? session.user.role
-      : "Demo Workspace";
+      : "ERP Workspace";
   const tenantLabel =
     status === "authenticated" && session
       ? `Organization: ${session.context.tenant_id.slice(0, 8)}...`
@@ -189,7 +189,7 @@ export function Topbar({ onOpenMobileMenu }: { onOpenMobileMenu: () => void }) {
                 <div className="border-b border-slate-100 px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:border-slate-800">
                   {status === "authenticated"
                     ? "Authorized Companies"
-                    : "Preview Workspaces (Demo)"}
+                    : "Preview Workspaces"}
                 </div>
                 <ul className="mt-1 space-y-0.5">
                   {status === "authenticated" && session

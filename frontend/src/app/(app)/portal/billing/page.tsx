@@ -2,93 +2,54 @@
 
 import React from "react";
 import Link from "next/link";
-import { ArrowLeft, CreditCard, Receipt } from "lucide-react";
+import { ArrowLeft, Receipt } from "lucide-react";
+import { useAuth } from "@/components/auth/AuthContext";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
-import { DemoBanner } from "@/components/ui/DemoBanner";
-import { StatCard } from "@/components/ui/StatCard";
-import {
-  DEMO_BILLING_HISTORY,
-  PORTAL_SUBSCRIPTION_DEMO,
-  type DemoBillingInvoice,
-} from "@/lib/demo-data";
+import { Card, CardContent } from "@/components/ui/Card";
 
 export default function PortalBillingPage() {
-  const billingCols: ColumnDef<DemoBillingInvoice>[] = [
-    { key: "id", header: "Invoice Reference", render: (r) => r.id },
-    { key: "issuedDate", header: "Issued Date", render: (r) => r.issuedDate },
-    { key: "period", header: "Billing Period", render: (r) => r.period },
-    { key: "plan", header: "Description", render: (r) => r.plan },
-    {
-      key: "amount",
-      header: "Amount",
-      align: "right",
-      render: (r) => r.amountUsd,
-    },
-    {
-      key: "status",
-      header: "Payment Status",
-      render: (r) => (
-        <Badge tone={r.status === "Illustrative Paid" ? "success" : "warning"}>
-          {r.status}
-        </Badge>
-      ),
-    },
-  ];
+  const { status } = useAuth();
 
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Billing & Payments"
-        description="Illustrative invoice history, billing summary, and payment status."
         breadcrumbs={[
           { label: "Customer Portal", href: "/portal" },
-          { label: "Billing & Payments" },
+          { label: "Billing" },
         ]}
-        badge={<Badge tone="warning">Illustrative Only</Badge>}
+        title="Billing & Invoices"
+        description="View invoice history and billing status for your organization."
         actions={
           <Link href="/portal">
             <Button variant="outline" size="sm">
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Back to Portal
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Portal
             </Button>
           </Link>
         }
       />
 
-      <DemoBanner
-        title="Simulated Billing & Payment Records"
-        description="All invoices and payment statuses below are illustrative demo data. No real payment gateway is connected."
-      />
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Current Plan (Demo)"
-          value={PORTAL_SUBSCRIPTION_DEMO.planName}
-          sublabel={PORTAL_SUBSCRIPTION_DEMO.billingCycle}
-          icon={<CreditCard className="h-4 w-4" aria-hidden="true" />}
-        />
-        <StatCard
-          label="Next Renewal (Demo)"
-          value={PORTAL_SUBSCRIPTION_DEMO.nextRenewalDate}
-          sublabel="Auto-renewal simulation"
-        />
-        <StatCard
-          label="Total Demo Invoices"
-          value={DEMO_BILLING_HISTORY.length}
-          sublabel="Illustrative history"
-          icon={<Receipt className="h-4 w-4" aria-hidden="true" />}
-        />
-      </div>
-
-      <DataTable
-        columns={billingCols}
-        rows={DEMO_BILLING_HISTORY}
-        getRowKey={(r) => r.id}
-        footerNote="Illustrative billing records only. No real financial transaction or invoice ledger is connected."
-      />
+      <Card>
+        <CardContent className="flex flex-col items-center justify-center gap-3 py-12 text-center">
+          <Receipt className="h-8 w-8 text-slate-400" aria-hidden="true" />
+          <p className="text-sm font-medium text-slate-900 dark:text-white">
+            {status === "authenticated"
+              ? "No billing information available"
+              : "Sign in required"}
+          </p>
+          <p className="max-w-md text-xs text-slate-500">
+            {status === "authenticated"
+              ? "Billing records and invoices will appear here once your organization's billing account is connected."
+              : "Sign in to view your organization's billing information."}
+          </p>
+          {status !== "authenticated" && (
+            <Link href="/login?next=/portal/billing">
+              <Button size="sm">Sign In</Button>
+            </Link>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

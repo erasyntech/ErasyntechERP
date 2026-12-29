@@ -17,6 +17,7 @@ export default async function CmsAdminPage() {
 
   let shouldRedirectLogin = false;
   let deniedMessage: string | null = null;
+  let platformPermissions: string[] = [];
 
   try {
     const res = await fetch(`${BFF_ORIGIN}/api/v1/admin/session?scope=cms`, {
@@ -28,6 +29,11 @@ export default async function CmsAdminPage() {
       shouldRedirectLogin = true;
     } else if (!res.ok) {
       deniedMessage = "403 Forbidden: CMS Administrator permissions required.";
+    } else {
+      const data = (await res.json()) as { platform_permissions?: string[] };
+      platformPermissions = Array.isArray(data.platform_permissions)
+        ? data.platform_permissions
+        : [];
     }
   } catch {
     deniedMessage = "503 Service Unavailable: Unable to verify CMS administrator session.";
@@ -42,5 +48,5 @@ export default async function CmsAdminPage() {
     );
   }
 
-  return <CmsAdminClient />;
+  return <CmsAdminClient platformPermissions={platformPermissions} />;
 }

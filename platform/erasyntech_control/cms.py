@@ -883,6 +883,64 @@ class CmsService:
                 )
 
     # ---- M1.4: Workflow, 4-Eyes, Scheduled Publish, Emergency Unpublish & Restore ----
+    def permanently_delete_draft(self, *, page_id: str, actor_id: str, actor_role: str) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.permanently_delete_draft(page_id=page_id, actor_id=actor_id, actor_role=actor_role)
+        page = self.pages.get(page_id)
+        if not page:
+            raise CmsError("Page not found", 404, "not_found")
+        if page.status not in ("DRAFT", "ARCHIVED"):
+            raise CmsError("Only DRAFT or ARCHIVED pages can be permanently deleted", 409, "invalid_state")
+        prev_status = page.status
+        rev_ids = [rid for rid, r in self.revisions.items() if r.page_id == page_id]
+        for rid in rev_ids:
+            self.revisions.pop(rid, None)
+        self.pages.pop(page_id, None)
+        self._audit(
+            event_type="cms_draft_permanently_deleted",
+            actor_id=actor_id,
+            actor_role=actor_role,
+            entity_type="cms_page",
+            entity_id=page_id,
+            outcome="success",
+            detail={"previous_status": prev_status, "revisions_deleted": len(rev_ids)},
+        )
+        return {"deleted": True, "page_id": page_id, "previous_status": prev_status}
+
+    def delete_draft(self, *, page_id: str, actor_id: str, actor_role: str) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.delete_draft(page_id=page_id, actor_id=actor_id, actor_role=actor_role)
+        page = self.pages.get(page_id)
+        if not page:
+            raise CmsError("Page not found", 404, "not_found")
+        if page.status == "ARCHIVED":
+            return self.get_admin_page(page.id)
+        if page.status != "DRAFT":
+            raise CmsError("Only DRAFT pages can be deleted", 409, "invalid_state")
+        page.status = "ARCHIVED"
+        page.version += 1
+        page.updated_at = datetime.now(timezone.utc)
+        self._record_workflow(
+            entity_type="cms_page",
+            entity_id=page.id,
+            revision_id=page.current_revision_id,
+            from_state="DRAFT",
+            to_state="ARCHIVED",
+            actor_id=actor_id,
+            actor_role=actor_role,
+            note="draft_deleted",
+        )
+        self._audit(
+            event_type="cms_draft_deleted",
+            actor_id=actor_id,
+            actor_role=actor_role,
+            entity_type="cms_page",
+            entity_id=page.id,
+            outcome="success",
+            detail={"from_state": "DRAFT", "to_state": "ARCHIVED"},
+        )
+        return self.get_admin_page(page.id)
+
     def submit_for_review(self, *, page_id: str, actor_id: str, actor_role: str) -> dict[str, Any]:
         if self._repo is not None:
             return self._repo.submit_for_review(page_id=page_id, actor_id=actor_id, actor_role=actor_role)
@@ -902,6 +960,51 @@ class CmsService:
             to_state="IN_REVIEW",
             actor_id=actor_id,
             actor_role=actor_role,
+        )
+        return self.get_admin_page(page.id)
+
+    def reject_page(self, *, page_id: str, actor_id: str, actor_role: str, note: str) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.reject_page(page_id=page_id, actor_id=actor_id, actor_role=actor_role, note=note)
+        reason = (note or "").strip()
+        if not reason:
+            raise CmsError("Rejection reason is required", 400, "reason_required")
+        page = self.pages.get(page_id)
+        if not page or page.status != "IN_REVIEW" or not page.current_revision_id:
+            raise CmsError("Only IN_REVIEW pages can be rejected", 409, "invalid_state")
+        rev = self.revisions[page.current_revision_id]
+        if actor_id in (rev.created_by, rev.submitted_by):
+            self._audit(
+                event_type="cms_four_eyes_violation",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                entity_type="cms_page",
+                entity_id=page.id,
+                outcome="denied",
+                detail={"action": "reject"},
+            )
+            raise CmsError("Four-eyes violation: author/submitter cannot reject own revision", 403, "four_eyes_violation")
+        page.status = "DRAFT"
+        page.version += 1
+        page.updated_at = datetime.now(timezone.utc)
+        self._record_workflow(
+            entity_type="cms_page",
+            entity_id=page.id,
+            revision_id=rev.id,
+            from_state="IN_REVIEW",
+            to_state="DRAFT",
+            actor_id=actor_id,
+            actor_role=actor_role,
+            note=reason,
+        )
+        self._audit(
+            event_type="cms_page_rejected",
+            actor_id=actor_id,
+            actor_role=actor_role,
+            entity_type="cms_page",
+            entity_id=page.id,
+            outcome="success",
+            detail={"revision_id": rev.id, "from_state": "IN_REVIEW", "to_state": "DRAFT", "reason": reason},
         )
         return self.get_admin_page(page.id)
 

@@ -107,7 +107,8 @@ export default function ErpDashboardPage() {
     const meta = MODULE_META[modId];
     const primaryMetric = config.metrics[0];
 
-    let metricValue = primaryMetric?.demoValue;
+    let metricValue: string | undefined =
+      status === "authenticated" ? primaryMetric?.demoValue : "Sign in required";
     let metricLabel = primaryMetric?.label;
 
     if (
@@ -232,7 +233,7 @@ export default function ErpDashboardPage() {
         <p className="text-xs text-slate-500 dark:text-slate-400">
           {status === "authenticated"
             ? "Connected to your live workspace. Each tile opens a dedicated module dashboard."
-            : "Preview mode active. Each tile opens a dedicated module dashboard with demo metrics until you sign in."}
+            : "Sign in to access your organization's ERP modules and operational data."}
         </p>
         <div className="relative w-full sm:w-72">
           <Search

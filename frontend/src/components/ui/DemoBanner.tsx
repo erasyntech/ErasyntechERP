@@ -12,9 +12,9 @@ export interface DemoBannerProps {
 }
 
 export function DemoBanner({
-  title = "Frontend Demo / Illustrative Data",
+  title = "Information",
   description,
-  badgeLabel = "Demo Mode",
+  badgeLabel,
   className,
   actions,
 }: DemoBannerProps) {
@@ -34,7 +34,7 @@ export function DemoBanner({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold">{title}</span>
-            <Badge tone="warning">{badgeLabel}</Badge>
+            {badgeLabel ? <Badge tone="warning">{badgeLabel}</Badge> : null}
           </div>
           <p className="mt-0.5 text-amber-900/90 dark:text-amber-200/90">
             {description}

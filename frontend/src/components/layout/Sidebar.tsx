@@ -118,6 +118,18 @@ const CUSTOMER_SECTIONS: readonly SidebarSection[] = [
   },
 ];
 
+const CMS_SECTION: SidebarSection = {
+  title: "CMS",
+  items: [
+    {
+      id: "cms-admin",
+      label: "CMS Administration",
+      href: "/admin/cms",
+      icon: FolderKanban,
+    },
+  ],
+};
+
 const ADMIN_SECTION: SidebarSection = {
   title: "Administration",
   items: [
@@ -145,15 +157,27 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
   const pathname = usePathname();
   const { status, session, hasPermission, isModuleEntitled } = useAuth();
 
+  const platformPerms: string[] =
+    session && Array.isArray((session.user as { platform_permissions?: string[] }).platform_permissions)
+      ? (session.user as { platform_permissions?: string[] }).platform_permissions ?? []
+      : [];
+
+  const hasCmsAccess =
+    status === "authenticated" &&
+    (platformPerms.some((p) => p.startsWith("cms:")) ||
+      hasPermission("cms:page:read"));
+
   const isAdmin =
     status === "authenticated" &&
     (hasPermission("admin:read") ||
       session?.user.role === "admin" ||
       session?.user.role === "super_admin");
 
-  const sections = isAdmin
-    ? [...CUSTOMER_SECTIONS, ADMIN_SECTION]
-    : CUSTOMER_SECTIONS;
+  const sections = [
+    ...CUSTOMER_SECTIONS,
+    ...(hasCmsAccess ? [CMS_SECTION] : []),
+    ...(isAdmin ? [ADMIN_SECTION] : []),
+  ];
 
   const navContent = (
     <div className="flex h-full flex-col bg-slate-950 text-slate-200">
@@ -161,16 +185,16 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
         <Link
           href="/"
           onClick={onCloseMobile}
-          className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400"
+          className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00D4FF]"
         >
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-500 text-sm font-bold text-slate-950">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0033CC] text-sm font-bold text-slate-950">
             E
           </div>
           <div className="leading-tight">
             <span className="block text-sm font-semibold tracking-tight text-white">
               Erasyntech ERP
             </span>
-            <span className="block text-[11px] font-medium text-teal-400">
+            <span className="block text-[11px] font-medium text-[#00D4FF]">
               Business Suite
             </span>
           </div>
@@ -208,9 +232,9 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
                       onClick={onCloseMobile}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400",
+                        "group flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00D4FF]",
                         active
-                          ? "bg-teal-500/15 text-teal-300"
+                          ? "bg-[#0033CC]/20 text-[#00D4FF]"
                           : "text-slate-300 hover:bg-slate-900 hover:text-white"
                       )}
                     >
@@ -219,7 +243,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
                           className={cn(
                             "h-4 w-4 shrink-0",
                             active
-                              ? "text-teal-400"
+                              ? "text-[#00D4FF]"
                               : "text-slate-400 group-hover:text-slate-200"
                           )}
                           aria-hidden="true"
@@ -250,7 +274,7 @@ export function Sidebar({ mobileOpen, onCloseMobile }: SidebarProps) {
           className="block rounded-lg bg-slate-900/90 p-3 text-xs transition-colors hover:bg-slate-900"
         >
           <p className="font-medium text-slate-200">Need more modules?</p>
-          <p className="mt-0.5 text-[11px] text-teal-400">
+          <p className="mt-0.5 text-[11px] text-[#00D4FF]">
             Browse ERP Marketplace →
           </p>
         </Link>

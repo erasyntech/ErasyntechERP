@@ -302,7 +302,7 @@ def create_hosted_bff_app():
     rate_limiter = None
     mfa_rate_limiter = None
     mfa_service = None
-    if environment in {"production", "prod", "staging"}:
+    if environment in {"production", "prod", "staging", "preview"}:
         pool = control_plane._pool
         session_store = PostgresSessionStore(pool=pool, ttl_seconds=3600)
         rate_limiter = PostgresRateLimiter(

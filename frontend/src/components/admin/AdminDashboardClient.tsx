@@ -11,6 +11,7 @@ import { DataTable, type ColumnDef } from "@/components/ui/DataTable";
 import { Input } from "@/components/ui/Input";
 import { StatCard } from "@/components/ui/StatCard";
 import { Tabs } from "@/components/ui/Tabs";
+import { ContactEnquiriesPanel } from "@/components/admin/ContactEnquiriesPanel";
 
 export interface AdminUserRecord {
   id: number;
@@ -157,6 +158,10 @@ export function AdminDashboardClient({
               label: "Module Entitlements",
               badge: catalogue.length,
             },
+            {
+              id: "enquiries",
+              label: "Contact Enquiries",
+            },
           ]}
         />
 
@@ -187,6 +192,8 @@ export function AdminDashboardClient({
             footerNote="Server-authoritative entitlement status for active modules."
           />
         )}
+
+        {activeTab === "enquiries" && <ContactEnquiriesPanel />}
       </main>
     </div>
   );

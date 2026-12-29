@@ -32,8 +32,8 @@ import {
 } from "@/lib/demo-data";
 
 const DEMO_PORTAL_WORKSPACES = [
-  { id: "ws-1", label: "Dhaka HQ Workspace (Demo)" },
-  { id: "ws-2", label: "Chittagong Branch (Demo)" },
+  { id: "ws-1", label: "Dhaka HQ Workspace" },
+  { id: "ws-2", label: "Chittagong Branch" },
 ] as const;
 
 export default function CustomerPortalPage() {
@@ -54,7 +54,7 @@ export default function CustomerPortalPage() {
       statusLabel: PORTAL_SUBSCRIPTION_DEMO.status,
       statusTone: "success",
       metricValue: PORTAL_SUBSCRIPTION_DEMO.planName,
-      metricLabel: "Renews Jan 2027 (Demo)",
+      metricLabel: "Subscription renewal",
       href: "/portal/subscription",
       actionLabel: "Manage Plan",
     },
@@ -124,7 +124,7 @@ export default function CustomerPortalPage() {
       statusLabel: `${DEMO_TEAM_MEMBERS.length} Seats`,
       statusTone: "info",
       metricValue: `${DEMO_TEAM_MEMBERS.length} / ${PORTAL_SUBSCRIPTION_DEMO.userLimit}`,
-      metricLabel: "Active & invited (Demo)",
+      metricLabel: "Active & invited",
       href: "/portal/team",
       actionLabel: "Manage Team",
     },
@@ -154,7 +154,7 @@ export default function CustomerPortalPage() {
       metricValue:
         status === "authenticated" && session
           ? `Company #${session.context.company_id}`
-          : "Dhaka HQ (Demo)",
+          : "Dhaka HQ",
       metricLabel: "Active workspace",
       href: "/portal/workspace",
       actionLabel: "Configure",
@@ -192,7 +192,7 @@ export default function CustomerPortalPage() {
               </Select>
             ) : (
               <Select
-                aria-label="Select demo workspace"
+                aria-label="Select workspace"
                 value={demoWorkspace}
                 onChange={(e) => setDemoWorkspace(e.target.value)}
                 className="h-8 w-52 text-xs"
@@ -215,7 +215,7 @@ export default function CustomerPortalPage() {
       />
 
       <DemoBanner
-        title="Customer Portal Preview"
+        title="Customer Portal"
         description="Each tile below opens a dedicated dashboard. Subscription, billing, usage, and team data are simulated demo previews."
       />
 

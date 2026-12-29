@@ -13,20 +13,20 @@ import { cn } from "@/lib/utils";
 
 const PRICING_COPY = {
   "en-US": {
-    badge: "Illustrative / Demo Pricing",
+    badge: "Modular SaaS Plans",
     title: "Plans & Pricing",
     subtitle:
       "Four modular tiers designed for growing companies, mid-market operations, and enterprise deployments.",
     monthly: "Monthly",
-    yearly: "Yearly (Demo -16%)",
+    yearly: "Yearly",
   },
   "bn-BD": {
-    badge: "নমুনা / ডেমো মূল্য তালিকা",
+    badge: "মডুলার SaaS প্ল্যান",
     title: "প্ল্যান ও মূল্য",
     subtitle:
       "বর্ধনশীল কোম্পানি, মাঝারি ব্যবসা এবং এন্টারপ্রাইজ স্থাপনার জন্য চারটি মডুলার টিয়ার।",
     monthly: "মাসিক",
-    yearly: "বার্ষিক (ডেমো -১৬%)",
+    yearly: "বার্ষিক",
   },
 } as const;
 
@@ -60,7 +60,7 @@ export default function PricingPage() {
             className={cn(
               "rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
               billing === "monthly"
-                ? "bg-slate-900 text-white dark:bg-teal-500 dark:text-slate-950"
+                ? "bg-slate-900 text-white dark:bg-[#0033CC] dark:text-slate-950"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
             )}
           >
@@ -72,7 +72,7 @@ export default function PricingPage() {
             className={cn(
               "rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
               billing === "yearly"
-                ? "bg-slate-900 text-white dark:bg-teal-500 dark:text-slate-950"
+                ? "bg-slate-900 text-white dark:bg-[#0033CC] dark:text-slate-950"
                 : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
             )}
           >
@@ -82,8 +82,8 @@ export default function PricingPage() {
       </div>
 
       <DemoBanner
-        title="Illustrative Commercial Pricing Notice"
-        description="All prices shown below are illustrative demo values only and are not final commercial quotes or AWS infrastructure cost calculations. Final pricing will be confirmed upon commercial approval."
+        title="Commercial Pricing Information"
+        description="Final subscription pricing and implementation scope are tailored to your organization's modules and user count. Contact Sales for a formal quotation."
       />
 
       {/* 4 Pricing Tiers */}
@@ -100,7 +100,7 @@ export default function PricingPage() {
               className={cn(
                 "flex flex-col justify-between",
                 tier.highlighted &&
-                  "border-teal-600 ring-1 ring-teal-600/20 dark:border-teal-500"
+                  "border-[#0033CC] ring-1 ring-[#0033CC]/20 dark:border-[#0033CC]"
               )}
             >
               <div>
@@ -154,7 +154,7 @@ export default function PricingPage() {
                       {tier.includedModules.map((m) => (
                         <li key={m} className="flex items-center gap-1.5">
                           <Check
-                            className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400"
+                            className="h-3.5 w-3.5 shrink-0 text-[#0033CC] dark:text-[#00D4FF]"
                             aria-hidden="true"
                           />
                           <span>{m}</span>
@@ -215,7 +215,7 @@ export default function PricingPage() {
                     <td className="px-4 py-2.5 font-medium text-slate-900 dark:text-slate-100">
                       <Link
                         href={`/marketplace/${mod.slug}`}
-                        className="hover:text-teal-600 hover:underline"
+                        className="hover:text-[#0033CC] hover:underline"
                       >
                         {mod.name}
                       </Link>
@@ -236,7 +236,7 @@ export default function PricingPage() {
                         <td key={tierName} className="px-4 py-2.5 text-center">
                           {included ? (
                             <Check
-                              className="mx-auto h-4 w-4 text-teal-600 dark:text-teal-400"
+                              className="mx-auto h-4 w-4 text-[#0033CC] dark:text-[#00D4FF]"
                               aria-label="Included"
                             />
                           ) : (

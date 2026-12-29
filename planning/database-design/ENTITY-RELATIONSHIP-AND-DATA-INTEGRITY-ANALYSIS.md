@@ -1,4 +1,20 @@
-# Erasyntech ERP — Entity Relationship & Data Integrity Analysis
+**TASK 66I — OpenCode Secret Availability Check (READ-ONLY)**
+
+Verify whether `INQILAB_SUPABASE_DB_PASSWORD` is available and non-empty in the exact environment OpenCode uses to execute shell commands.
+
+Check:
+1. OpenCode's current shell execution process.
+2. WSL Ubuntu-ERP, if OpenCode uses or can access it.
+
+Rules:
+- Report only PRESENT, MISSING, or NOT ACCESSIBLE.
+- Never print, echo, hash, encode, or measure the secret.
+- Do not attempt database connections.
+- Do not modify environment variables, shell profiles, files, or Git.
+- Do not copy the secret between environments.
+- Do not execute Gate D.
+
+Stop and report the results.# Erasyntech ERP — Entity Relationship & Data Integrity Analysis
 
 ## Task 3.4
 ## Phase 3 — Database Design Foundation

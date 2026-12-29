@@ -214,7 +214,13 @@ export function ModuleFoundationView({ moduleId }: { moduleId: NavGroupId }) {
               <StatCard
                 key={metric.label}
                 label={metric.label}
-                value={liveCount !== null ? liveCount : metric.demoValue}
+                value={
+                  liveCount !== null
+                    ? liveCount
+                    : status === "authenticated"
+                      ? "—"
+                      : "Sign in required"
+                }
                 sublabel={
                   liveCount !== null
                     ? `Company #${summary?.company_id} (Live Tryton)`
@@ -222,7 +228,11 @@ export function ModuleFoundationView({ moduleId }: { moduleId: NavGroupId }) {
                 }
                 badge={
                   <Badge tone={liveCount !== null ? "success" : "neutral"}>
-                    {liveCount !== null ? "Live" : "Demo"}
+                    {liveCount !== null
+                      ? "Live"
+                      : status === "authenticated"
+                        ? "Ready"
+                        : "Sign in required"}
                   </Badge>
                 }
               />

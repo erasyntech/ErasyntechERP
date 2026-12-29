@@ -35,7 +35,19 @@ function statusTone(status: AdminCmsPageDto["status"]): "neutral" | "warning" | 
   return "neutral";
 }
 
-export function CmsAdminClient() {
+export function CmsAdminClient({
+  platformPermissions = [],
+}: {
+  platformPermissions?: string[];
+} = {}) {
+  const permSet = new Set(platformPermissions);
+  const canPreview = permSet.has("cms:preview:create");
+  const canWriteDraft = permSet.has("cms:page:write");
+  const canSubmitReview = permSet.has("cms:page:submit_review");
+  const canReview = permSet.has("cms:page:review");
+  const canPublish = permSet.has("cms:page:publish");
+  const canEmergencyUnpublish = permSet.has("cms:page:emergency_unpublish");
+
   const router = useRouter();
   const [pages, setPages] = useState<AdminCmsPageDto[]>([]);
   const [locItems, setLocItems] = useState<CmsLocalizationItemDto[]>([]);
@@ -44,6 +56,11 @@ export function CmsAdminClient() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [previewingPageId, setPreviewingPageId] = useState<string | null>(null);
+  const [confirmDeletePage, setConfirmDeletePage] = useState<AdminCmsPageDto | null>(null);
+  const [deletingPageId, setDeletingPageId] = useState<string | null>(null);
+  const [rejectingPage, setRejectingPage] = useState<AdminCmsPageDto | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [submittingReject, setSubmittingReject] = useState(false);
 
   const [newSlug, setNewSlug] = useState("");
   const [newTitle, setNewTitle] = useState("");
@@ -271,31 +288,61 @@ export function CmsAdminClient() {
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={previewingPageId === p.id}
-                        onClick={() => handlePreview(p.id)}
-                      >
-                        <Eye className="mr-1 h-3.5 w-3.5" />{" "}
-                        {previewingPageId === p.id ? "Opening..." : "Preview"}
-                      </Button>
-                      {p.status === "DRAFT" && (
-                        <Button size="sm" onClick={() => bffApi.cms.submitReview(p.id).then(loadAll)}>
-                          Submit Review
+                      {canPreview && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={previewingPageId === p.id}
+                          onClick={() => handlePreview(p.id)}
+                        >
+                          <Eye className="mr-1 h-3.5 w-3.5" />{" "}
+                          {previewingPageId === p.id ? "Opening..." : "Preview"}
                         </Button>
                       )}
-                      {p.status === "IN_REVIEW" && (
-                        <Button size="sm" onClick={() => bffApi.cms.approvePage(p.id).then(loadAll)}>
-                          Approve
-                        </Button>
+                      {p.status === "DRAFT" && (canSubmitReview || canWriteDraft) && (
+                        <>
+                          {canSubmitReview && (
+                            <Button size="sm" onClick={() => bffApi.cms.submitReview(p.id).then(loadAll)}>
+                              Submit Review
+                            </Button>
+                          )}
+                          {canWriteDraft && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={deletingPageId === p.id}
+                              onClick={() => setConfirmDeletePage(p)}
+                              className="border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300"
+                            >
+                              {deletingPageId === p.id ? "Deleting..." : "Delete Draft"}
+                            </Button>
+                          )}
+                        </>
                       )}
-                      {p.status === "APPROVED" && (
+                      {p.status === "IN_REVIEW" && canReview && (
+                        <>
+                          <Button size="sm" onClick={() => bffApi.cms.approvePage(p.id).then(loadAll)}>
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setRejectingPage(p);
+                              setRejectReason("");
+                            }}
+                            className="border-red-300 text-red-700 hover:bg-red-50 dark:border-red-800 dark:text-red-300"
+                          >
+                            Reject
+                          </Button>
+                        </>
+                      )}
+                      {p.status === "APPROVED" && canPublish && (
                         <Button size="sm" onClick={() => bffApi.cms.publishPage(p.id).then(loadAll)}>
                           Publish
                         </Button>
                       )}
-                      {p.status === "PUBLISHED" && (
+                      {p.status === "PUBLISHED" && canEmergencyUnpublish && (
                         <Button size="sm" variant="outline" onClick={() => handleEmergencyUnpublish(p.id)}>
                           <ShieldAlert className="mr-1 h-3.5 w-3.5 text-red-600" /> Emergency Unpublish
                         </Button>
@@ -306,6 +353,145 @@ export function CmsAdminClient() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {confirmDeletePage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-draft-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <Card className="w-full max-w-md">
+            <CardHeader>
+              <CardTitle id="delete-draft-dialog-title" className="text-base">
+                Delete Draft?
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                The draft{" "}
+                <strong className="text-slate-900 dark:text-white">
+                  {confirmDeletePage.translations["en-US"]?.title ?? confirmDeletePage.slug}
+                </strong>{" "}
+                will be safely archived (soft-deleted). Revision history and audit logs will be preserved.
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={deletingPageId !== null}
+                  onClick={() => setConfirmDeletePage(null)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={deletingPageId !== null}
+                  className="bg-red-600 text-white hover:bg-red-700"
+                  onClick={async () => {
+                    const target = confirmDeletePage;
+                    setDeletingPageId(target.id);
+                    setError(null);
+                    setNotice(null);
+                    try {
+                      await bffApi.cms.deleteDraft(target.id);
+                      setConfirmDeletePage(null);
+                      setNotice(
+                        `Draft "${target.translations["en-US"]?.title ?? target.slug}" deleted.`
+                      );
+                      await loadAll();
+                    } catch (err) {
+                      setError(
+                        err instanceof Error ? err.message : "Failed to delete draft"
+                      );
+                    } finally {
+                      setDeletingPageId(null);
+                    }
+                  }}
+                >
+                  {deletingPageId === confirmDeletePage.id ? "Deleting..." : "Delete Draft"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+
+      {rejectingPage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reject-page-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <Card className="w-full max-w-md">
+            <CardHeader>
+              <CardTitle id="reject-page-dialog-title" className="text-base">
+                Reject Page & Return to Draft
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                Provide a reason for returning{" "}
+                <strong className="text-slate-900 dark:text-white">
+                  {rejectingPage.translations["en-US"]?.title ?? rejectingPage.slug}
+                </strong>{" "}
+                to DRAFT.
+              </p>
+              <textarea
+                rows={3}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Required rejection reason..."
+                aria-label="Rejection reason"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+              />
+              <div className="flex justify-end gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={submittingReject}
+                  onClick={() => {
+                    setRejectingPage(null);
+                    setRejectReason("");
+                  }}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  disabled={submittingReject || !rejectReason.trim()}
+                  className="bg-red-600 text-white hover:bg-red-700"
+                  onClick={async () => {
+                    if (!rejectReason.trim()) return;
+                    const target = rejectingPage;
+                    setSubmittingReject(true);
+                    setError(null);
+                    setNotice(null);
+                    try {
+                      await bffApi.cms.rejectPage(target.id, rejectReason.trim());
+                      setRejectingPage(null);
+                      setRejectReason("");
+                      setNotice(
+                        `Page "${target.translations["en-US"]?.title ?? target.slug}" rejected and returned to DRAFT.`
+                      );
+                      await loadAll();
+                    } catch (err) {
+                      setError(
+                        err instanceof Error ? err.message : "Failed to reject page"
+                      );
+                    } finally {
+                      setSubmittingReject(false);
+                    }
+                  }}
+                >
+                  {submittingReject ? "Rejecting..." : "Confirm Reject"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       )}
 
