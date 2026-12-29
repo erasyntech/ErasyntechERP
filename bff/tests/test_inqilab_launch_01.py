@@ -95,6 +95,9 @@ class _StubTryton(TrytonAdapter):
     def list_assets(self, *args, **kwargs):
         return {"items": [], "total": 0, "offset": 0, "limit": 50}
 
+    def list_physical_assets(self, *args, **kwargs):
+        return {"items": [], "total": 0, "offset": 0, "limit": 50}
+
 
 def _make_client(entitled: frozenset[str], role: str = "tenant_admin") -> tuple[TestClient, str]:
     sessions = ServerSessionStore()

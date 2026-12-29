@@ -8,6 +8,7 @@ import {
   InqilabCard,
   InqilabFeedbackBanner,
 } from "@/components/inqilab/InqilabPrimitives";
+import { InqilabAdvancedReportsPanel } from "@/components/inqilab/InqilabAdvancedReportsPanel";
 import { InqilabWorkspaceShell } from "@/components/inqilab/InqilabWorkspaceShell";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/States";
 import { bffApi } from "@/lib/bff-client";
@@ -250,6 +251,7 @@ export default function InqilabReportsPage() {
           </div>
         )}
       </InqilabCard>
+      <InqilabAdvancedReportsPanel />
     </InqilabWorkspaceShell>
   );
 }

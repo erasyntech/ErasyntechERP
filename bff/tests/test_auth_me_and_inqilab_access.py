@@ -262,6 +262,7 @@ _INQILAB_MANAGER_PERMISSIONS = frozenset(
         Permission.DASHBOARD_READ,
         Permission.COMPANY_READ,
         Permission.PRODUCT_READ,
+        Permission.PRODUCT_CONSUMABLE_CREATE,
         Permission.INVENTORY_READ,
         Permission.INVENTORY_WRITE,
         Permission.ASSET_READ,
@@ -276,6 +277,16 @@ _INQILAB_MANAGER_PERMISSIONS = frozenset(
         Permission.ASSET_ATTACH_READ,
         Permission.ASSET_ATTACH_UPLOAD,
         Permission.ASSET_ATTACH_DELETE,
+        Permission.PROCUREMENT_READ,
+        Permission.PROCUREMENT_WRITE,
+        Permission.PROCUREMENT_APPROVE,
+        Permission.STOCK_ADJUST_REQUEST,
+        Permission.STOCK_ADJUST_APPROVE,
+        Permission.ASSET_INSPECT,
+        Permission.ASSET_DISPOSE_REQUEST,
+        Permission.ASSET_DISPOSE_APPROVE,
+        Permission.ACTIVITY_LOG_READ,
+        Permission.REPORT_SCHEDULE,
     }
 )
 
@@ -295,6 +306,7 @@ def test_inqilab_manager_permission_matrix_exact_and_least_privilege():
     assert perms < ROLE_PERMISSIONS["tenant_admin"]
     assert perms < ROLE_PERMISSIONS["platform_operator"]
     for forbidden in (
+        Permission.PRODUCT_WRITE,
         Permission.ADMIN_USERS_READ,
         Permission.ACCOUNTING_READ,
         Permission.ACCOUNTING_WRITE,
@@ -463,9 +475,11 @@ def test_inqilab_manager_cannot_cross_tenant_boundaries():
 
 
 def test_product_write_still_requires_mod05_entitlement():
-    # Manager doesn't have PRODUCT_WRITE permission (removed in TASK 66Z-8)
-    # and route requires MOD-05 entitlement gate.
-    # With only MOD-04, both permission and entitlement checks fail.
+    # inqilab_manager holds narrow PRODUCT_CONSUMABLE_CREATE (NOT generic PRODUCT_WRITE).
+    assert Permission.PRODUCT_CONSUMABLE_CREATE in ROLE_PERMISSIONS["inqilab_manager"]
+    assert Permission.PRODUCT_WRITE not in ROLE_PERMISSIONS["inqilab_manager"]
+
+    # With only MOD-04, MOD-05 entitlement gate denies product creation (403).
     app, sessions, tenant_id = _make_app_and_sessions(entitled=frozenset({"inventory", "MOD-04"}))
     client, _session, headers = _client_for_role(app, sessions, tenant_id, "inqilab_manager")
     res = client.post(
@@ -475,7 +489,7 @@ def test_product_write_still_requires_mod05_entitlement():
     )
     assert res.status_code == 403
 
-    # With MOD-05 entitled but no PRODUCT_WRITE permission, still 403
+    # With MOD-05 entitled, inqilab_manager can create consumable products (201).
     app2, sessions2, tenant_id2 = _make_app_and_sessions(
         entitled=frozenset({"inventory", "MOD-04", "MOD-05"})
     )
@@ -485,10 +499,26 @@ def test_product_write_still_requires_mod05_entitlement():
         json={"name": "Widget", "default_uom_id": 1},
         headers=headers2,
     )
-    assert res2.status_code == 403  # Still 403 because no PRODUCT_WRITE permission
+    assert res2.status_code == 201
 
     # Manager can read products with MOD-05 entitlement
     assert client2.get("/api/v1/products").status_code == 200
+
+    # inqilab_read_only cannot create consumable products even with MOD-05 entitled
+    viewer, _sv, vheaders = _client_for_role(app2, sessions2, tenant_id2, "inqilab_read_only")
+    assert viewer.post(
+        "/api/v1/products",
+        json={"name": "Widget", "default_uom_id": 1},
+        headers=vheaders,
+    ).status_code == 403
+
+    # tenant_admin and platform_operator retain both permissions
+    for role in ("tenant_admin", "platform_operator"):
+        assert Permission.PRODUCT_CONSUMABLE_CREATE in ROLE_PERMISSIONS[role]
+        assert Permission.PRODUCT_WRITE in ROLE_PERMISSIONS[role]
+    # Unrelated roles do NOT receive PRODUCT_CONSUMABLE_CREATE
+    for role in ("super_admin", "erp_operator", "read_only_viewer", "inqilab_read_only"):
+        assert Permission.PRODUCT_CONSUMABLE_CREATE not in ROLE_PERMISSIONS[role]
 
 
 # ---------------------------------------------------------------------------
@@ -661,12 +691,10 @@ def test_manager_attempts_platform_administration_denied():
 # ---------------------------------------------------------------------------
 
 def test_manager_cannot_write_products_without_mod05():
-    """Manager cannot write products without MOD-05 entitlement."""
+    """Manager cannot create consumable products without MOD-05 entitlement."""
     app, sessions, tenant_id = _make_app_and_sessions(entitled=frozenset({"inventory", "MOD-04", "MOD-21"}))
     client, _session, headers = _client_for_role(app, sessions, tenant_id, "inqilab_manager")
-    
-    # Manager doesn't have PRODUCT_WRITE permission (removed in TASK 66Z-8)
-    # Should be 403 for product creation
+
     res = client.post("/api/v1/products", headers=headers, json={"name": "Widget", "default_uom_id": 1})
     assert res.status_code == 403
 
@@ -690,22 +718,20 @@ def test_manager_cannot_read_products_without_mod05():
 
 
 def test_manager_product_write_requires_mod05_entitlement_gate():
-    """Product write requires MOD-05 entitlement gate even if permission existed."""
-    # This test verifies the entitlement gate is separate from permissions
-    # Manager doesn't have PRODUCT_WRITE permission anyway
+    """Consumable creation requires both PRODUCT_CONSUMABLE_CREATE and MOD-05 entitlement."""
     app, sessions, tenant_id = _make_app_and_sessions(entitled=frozenset({"inventory", "MOD-04", "MOD-21"}))
     client, _session, headers = _client_for_role(app, sessions, tenant_id, "inqilab_manager")
-    
-    # Product creation requires both PRODUCT_WRITE permission AND MOD-05 entitlement
-    # Since manager lacks PRODUCT_WRITE, this is 403 at permission layer
+
+    # Denied without MOD-05 entitlement
     res = client.post("/api/v1/products", headers=headers, json={"name": "Widget", "default_uom_id": 1})
     assert res.status_code == 403
-    
-    # With MOD-05 entitled but no PRODUCT_WRITE, still 403
+
+    # Allowed with MOD-05 entitlement (narrow permission), while generic PRODUCT_WRITE stays absent
     app2, sessions2, tenant_id2 = _make_app_and_sessions(entitled=frozenset({"inventory", "MOD-04", "MOD-21", "MOD-05"}))
     client2, _s2, headers2 = _client_for_role(app2, sessions2, tenant_id2, "inqilab_manager")
     res2 = client2.post("/api/v1/products", headers=headers2, json={"name": "Widget", "default_uom_id": 1})
-    assert res2.status_code == 403  # Still 403 because no PRODUCT_WRITE permission
+    assert res2.status_code == 201
+    assert Permission.PRODUCT_WRITE not in ROLE_PERMISSIONS["inqilab_manager"]
 
 
 # ---------------------------------------------------------------------------
@@ -899,6 +925,7 @@ def test_existing_inqilab_tenant_isolation_intact() -> None:
             Permission.DASHBOARD_READ,
             Permission.COMPANY_READ,
             Permission.PRODUCT_READ,
+            Permission.PRODUCT_CONSUMABLE_CREATE,
             Permission.INVENTORY_READ,
             Permission.INVENTORY_WRITE,
             Permission.ASSET_READ,
@@ -913,6 +940,16 @@ def test_existing_inqilab_tenant_isolation_intact() -> None:
             Permission.ASSET_ATTACH_READ,
             Permission.ASSET_ATTACH_UPLOAD,
             Permission.ASSET_ATTACH_DELETE,
+            Permission.PROCUREMENT_READ,
+            Permission.PROCUREMENT_WRITE,
+            Permission.PROCUREMENT_APPROVE,
+            Permission.STOCK_ADJUST_REQUEST,
+            Permission.STOCK_ADJUST_APPROVE,
+            Permission.ASSET_INSPECT,
+            Permission.ASSET_DISPOSE_REQUEST,
+            Permission.ASSET_DISPOSE_APPROVE,
+            Permission.ACTIVITY_LOG_READ,
+            Permission.REPORT_SCHEDULE,
         }
     )
     perms = ROLE_PERMISSIONS["inqilab_manager"]
