@@ -3,7 +3,17 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Download, Image as ImageIcon, Link2, QrCode, ShieldCheck, Trash2, Upload } from "lucide-react";
+import {
+  Download,
+  Image as ImageIcon,
+  Link2,
+  QrCode,
+  ScanBarcode,
+  ShieldCheck,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { AuthenticatedSvgImage } from "@/components/inqilab/AuthenticatedSvgImage";
 import { useAuth } from "@/components/auth/AuthContext";
 import {
   InqilabButton,
@@ -295,24 +305,32 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
             </dl>
           </InqilabCard>
 
-          {/* QR Code, Warranty & Disposal */}
+          {/* QR Code, Barcode, Warranty & Disposal */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <InqilabCard>
               <div className="mb-3 flex items-center gap-2">
                 <QrCode className="h-4 w-4 text-[#B91C1C]" aria-hidden="true" />
                 <h2 className="text-sm font-semibold text-[#111827]">
-                  Asset QR Code
+                  Asset QR Code &amp; Barcode
                 </h2>
               </div>
               <div className="flex flex-col items-center gap-3 rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] p-4">
-                <Image
-                  src={bffApi.inqilab.assetQrUrl(assetId, "svg")}
+                <AuthenticatedSvgImage
+                  url={bffApi.inqilab.assetQrUrl(assetId, "svg")}
                   alt={`QR code for ${String(asset.asset_code)}`}
-                  width={144}
-                  height={144}
-                  unoptimized
-                  className="h-36 w-36"
+                  className="h-36 w-36 object-contain"
                 />
+                <div className="w-full border-t border-[#E5E7EB] pt-3">
+                  <div className="mb-1.5 flex items-center justify-center gap-1.5 text-[11px] font-medium text-[#374151]">
+                    <ScanBarcode className="h-3.5 w-3.5 text-[#B91C1C]" aria-hidden="true" />
+                    1D Barcode (Code 128)
+                  </div>
+                  <AuthenticatedSvgImage
+                    url={bffApi.inqilab.assetBarcodeUrl(assetId, "svg")}
+                    alt={`Barcode for ${String(asset.asset_code)}`}
+                    className="mx-auto h-20 w-full max-w-[260px] object-contain"
+                  />
+                </div>
                 <p className="font-mono text-xs font-semibold text-[#111827]">
                   {String(asset.asset_code)}
                 </p>
@@ -323,7 +341,16 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
                   >
                     <InqilabButton variant="outline" size="sm">
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      SVG
+                      QR SVG
+                    </InqilabButton>
+                  </a>
+                  <a
+                    href={bffApi.inqilab.assetBarcodeUrl(assetId, "svg")}
+                    download={`${String(asset.asset_code)}-barcode.svg`}
+                  >
+                    <InqilabButton variant="outline" size="sm">
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      Barcode SVG
                     </InqilabButton>
                   </a>
                   <InqilabButton
