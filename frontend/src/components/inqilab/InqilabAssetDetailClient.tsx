@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Download, Image as ImageIcon, Link2, Trash2, Upload } from "lucide-react";
+import { Download, Image as ImageIcon, Link2, QrCode, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { useAuth } from "@/components/auth/AuthContext";
 import {
   InqilabButton,
@@ -32,8 +32,25 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
 
+  const [warrantyStart, setWarrantyStart] = useState("");
+  const [warrantyEnd, setWarrantyEnd] = useState("");
+  const [warrantyProvider, setWarrantyProvider] = useState("");
+  const [warrantyRef, setWarrantyRef] = useState("");
+  const [warrantyNotes, setWarrantyNotes] = useState("");
+  const [savingWarranty, setSavingWarranty] = useState(false);
+
+  const [disposalMethod, setDisposalMethod] = useState<
+    "scrap" | "donation" | "sale" | "lost" | "write_off" | "other"
+  >("scrap");
+  const [disposalReason, setDisposalReason] = useState("");
+  const [disposalNotes, setDisposalNotes] = useState("");
+  const [disposalDate, setDisposalDate] = useState("");
+  const [disposing, setDisposing] = useState(false);
+  const [exportingQr, setExportingQr] = useState(false);
+
   const canUpload = hasPermission("asset:attachment:upload");
   const canDelete = hasPermission("asset:attachment:delete");
+  const canWriteAsset = hasPermission("asset:write");
 
   const load = useCallback(async () => {
     if (!Number.isFinite(assetId) || assetId <= 0) return;
@@ -46,6 +63,14 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
       ]);
       setHistory(histRes);
       setAttachments(attRes.items);
+      const loadedAsset = (histRes?.asset as Record<string, unknown> | undefined) ?? null;
+      if (loadedAsset) {
+        setWarrantyStart(loadedAsset.warranty_start_date ? String(loadedAsset.warranty_start_date) : "");
+        setWarrantyEnd(loadedAsset.warranty_end_date ? String(loadedAsset.warranty_end_date) : "");
+        setWarrantyProvider(loadedAsset.warranty_provider ? String(loadedAsset.warranty_provider) : "");
+        setWarrantyRef(loadedAsset.warranty_reference ? String(loadedAsset.warranty_reference) : "");
+        setWarrantyNotes(loadedAsset.warranty_notes ? String(loadedAsset.warranty_notes) : "");
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load asset details");
     } finally {
@@ -105,6 +130,80 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update attachment");
+    }
+  };
+
+  const handleSaveWarranty = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (warrantyStart && warrantyEnd && warrantyEnd < warrantyStart) {
+      setError("Warranty end date cannot be earlier than warranty start date.");
+      return;
+    }
+    setSavingWarranty(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      await bffApi.inqilab.updateAssetWarranty(assetId, {
+        warranty_start_date: warrantyStart || null,
+        warranty_end_date: warrantyEnd || null,
+        warranty_provider: warrantyProvider.trim() || null,
+        warranty_reference: warrantyRef.trim() || null,
+        warranty_notes: warrantyNotes.trim() || null,
+      });
+      setSuccess("Warranty information saved.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update warranty information");
+    } finally {
+      setSavingWarranty(false);
+    }
+  };
+
+  const handleDispose = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!disposalReason.trim()) {
+      setError("Disposal reason is required.");
+      return;
+    }
+    setDisposing(true);
+    setError(null);
+    setSuccess(null);
+    try {
+      await bffApi.inqilab.disposeAsset(assetId, {
+        disposal_method: disposalMethod,
+        disposal_reason: disposalReason.trim(),
+        disposal_notes: disposalNotes.trim() || null,
+        disposal_date: disposalDate || null,
+      });
+      setDisposalReason("");
+      setDisposalNotes("");
+      setSuccess("Asset disposed (operational, non-GL). Audit record created.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to dispose asset");
+    } finally {
+      setDisposing(false);
+    }
+  };
+
+  const handleDownloadQrLabelPdf = async () => {
+    setExportingQr(true);
+    setError(null);
+    try {
+      const blob = await bffApi.inqilab.exportQrLabelsPdf([assetId]);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${String(asset?.asset_code ?? `asset-${assetId}`)}-qr-label.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setSuccess("Printable QR label PDF downloaded.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to export QR label PDF");
+    } finally {
+      setExportingQr(false);
     }
   };
 
@@ -195,6 +294,264 @@ export function InqilabAssetDetailClient({ assetId }: { assetId: number }) {
               </div>
             </dl>
           </InqilabCard>
+
+          {/* QR Code, Warranty & Disposal */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <InqilabCard>
+              <div className="mb-3 flex items-center gap-2">
+                <QrCode className="h-4 w-4 text-[#B91C1C]" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-[#111827]">
+                  Asset QR Code
+                </h2>
+              </div>
+              <div className="flex flex-col items-center gap-3 rounded-lg border border-[#E5E7EB] bg-[#FFFFFF] p-4">
+                <Image
+                  src={bffApi.inqilab.assetQrUrl(assetId, "svg")}
+                  alt={`QR code for ${String(asset.asset_code)}`}
+                  width={144}
+                  height={144}
+                  unoptimized
+                  className="h-36 w-36"
+                />
+                <p className="font-mono text-xs font-semibold text-[#111827]">
+                  {String(asset.asset_code)}
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <a
+                    href={bffApi.inqilab.assetQrUrl(assetId, "svg")}
+                    download={`${String(asset.asset_code)}-qr.svg`}
+                  >
+                    <InqilabButton variant="outline" size="sm">
+                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                      SVG
+                    </InqilabButton>
+                  </a>
+                  <InqilabButton
+                    variant="outline"
+                    size="sm"
+                    disabled={exportingQr}
+                    onClick={() => void handleDownloadQrLabelPdf()}
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                    {exportingQr ? "Exporting..." : "Label PDF"}
+                  </InqilabButton>
+                </div>
+                <p className="text-center text-[11px] text-[#6B7280]">
+                  Encodes normalized asset code only.
+                </p>
+              </div>
+            </InqilabCard>
+
+            <InqilabCard>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 text-[#B91C1C]" aria-hidden="true" />
+                  <h2 className="text-sm font-semibold text-[#111827]">
+                    Warranty Information
+                  </h2>
+                </div>
+                <InqilabStatusBadge
+                  status={String(asset.warranty_status ?? "none")}
+                />
+              </div>
+
+              {canWriteAsset && String(asset.status) !== "disposed" ? (
+                <form onSubmit={handleSaveWarranty} className="space-y-2.5 text-xs">
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="text-[#6B7280]">Start Date</span>
+                      <input
+                        type="date"
+                        value={warrantyStart}
+                        onChange={(e) => setWarrantyStart(e.target.value)}
+                        className="mt-1 w-full rounded border border-[#E5E7EB] px-2 py-1.5"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="text-[#6B7280]">End Date</span>
+                      <input
+                        type="date"
+                        value={warrantyEnd}
+                        onChange={(e) => setWarrantyEnd(e.target.value)}
+                        className="mt-1 w-full rounded border border-[#E5E7EB] px-2 py-1.5"
+                      />
+                    </label>
+                  </div>
+                  <label className="block">
+                    <span className="text-[#6B7280]">Provider</span>
+                    <input
+                      type="text"
+                      maxLength={200}
+                      value={warrantyProvider}
+                      onChange={(e) => setWarrantyProvider(e.target.value)}
+                      placeholder="Vendor / Manufacturer"
+                      className="mt-1 w-full rounded border border-[#E5E7EB] px-2 py-1.5"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[#6B7280]">Reference</span>
+                    <input
+                      type="text"
+                      maxLength={128}
+                      value={warrantyRef}
+                      onChange={(e) => setWarrantyRef(e.target.value)}
+                      placeholder="Warranty card / policy no."
+                      className="mt-1 w-full rounded border border-[#E5E7EB] px-2 py-1.5"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[#6B7280]">Notes</span>
+                    <textarea
+                      rows={2}
+                      maxLength={2000}
+                      value={warrantyNotes}
+                      onChange={(e) => setWarrantyNotes(e.target.value)}
+                      className="mt-1 w-full rounded border border-[#E5E7EB] px-2 py-1.5"
+                    />
+                  </label>
+                  <InqilabButton type="submit" size="sm" disabled={savingWarranty}>
+                    {savingWarranty ? "Saving..." : "Save Warranty"}
+                  </InqilabButton>
+                </form>
+              ) : (
+                <dl className="space-y-2 text-xs">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#6B7280]">Provider</dt>
+                    <dd className="font-medium text-[#111827]">
+                      {asset.warranty_provider ? String(asset.warranty_provider) : "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#6B7280]">Start / End</dt>
+                    <dd className="font-medium text-[#111827]">
+                      {asset.warranty_start_date ? String(asset.warranty_start_date) : "—"} →{" "}
+                      {asset.warranty_end_date ? String(asset.warranty_end_date) : "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#6B7280]">Reference</dt>
+                    <dd className="font-mono text-[#111827]">
+                      {asset.warranty_reference ? String(asset.warranty_reference) : "—"}
+                    </dd>
+                  </div>
+                  {asset.warranty_notes ? (
+                    <p className="rounded border border-[#E5E7EB] bg-[#F9FAFB] p-2 text-[#4B5563]">
+                      {String(asset.warranty_notes)}
+                    </p>
+                  ) : null}
+                </dl>
+              )}
+            </InqilabCard>
+
+            <InqilabCard>
+              <h2 className="mb-3 text-sm font-semibold text-[#111827]">
+                Asset Disposal (Operational / Non-GL)
+              </h2>
+              {String(asset.status) === "disposed" ? (
+                <dl className="space-y-2 text-xs">
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#6B7280]">Method</dt>
+                    <dd className="font-medium text-[#111827]">
+                      {asset.disposal_method ? String(asset.disposal_method) : "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#6B7280]">Date</dt>
+                    <dd className="font-medium text-[#111827]">
+                      {asset.disposal_date ? String(asset.disposal_date) : "—"}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <dt className="text-[#6B7280]">Disposed By</dt>
+                    <dd className="truncate font-medium text-[#111827]">
+                      {asset.disposed_by ? String(asset.disposed_by) : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#6B7280]">Reason</dt>
+                    <dd className="mt-1 rounded border border-[#E5E7EB] bg-[#F9FAFB] p-2 text-[#111827]">
+                      {asset.disposal_reason ? String(asset.disposal_reason) : "—"}
+                    </dd>
+                  </div>
+                  {asset.disposal_notes ? (
+                    <p className="text-[#4B5563]">{String(asset.disposal_notes)}</p>
+                  ) : null}
+                </dl>
+              ) : canWriteAsset &&
+                (String(asset.status) === "registered" || String(asset.status) === "retired") ? (
+                <form onSubmit={handleDispose} className="space-y-2.5 text-xs">
+                  <label className="block">
+                    <span className="text-[#6B7280]">Method</span>
+                    <select
+                      value={disposalMethod}
+                      onChange={(e) =>
+                        setDisposalMethod(
+                          e.target.value as
+                            | "scrap"
+                            | "donation"
+                            | "sale"
+                            | "lost"
+                            | "write_off"
+                            | "other"
+                        )
+                      }
+                      className="mt-1 w-full rounded border border-[#E5E7EB] px-2 py-1.5"
+                    >
+                      <option value="scrap">Scrap</option>
+                      <option value="donation">Donation</option>
+                      <option value="sale">Sale</option>
+                      <option value="lost">Lost / Missing</option>
+                      <option value="write_off">Operational Write-Off (Non-GL)</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="text-[#6B7280]">Disposal Date</span>
+                    <input
+                      type="date"
+                      value={disposalDate}
+                      onChange={(e) => setDisposalDate(e.target.value)}
+                      className="mt-1 w-full rounded border border-[#E5E7EB] px-2 py-1.5"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[#6B7280]">Reason *</span>
+                    <input
+                      type="text"
+                      required
+                      maxLength={1000}
+                      value={disposalReason}
+                      onChange={(e) => setDisposalReason(e.target.value)}
+                      placeholder="Required disposal reason"
+                      className="mt-1 w-full rounded border border-[#E5E7EB] px-2 py-1.5"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="text-[#6B7280]">Notes</span>
+                    <textarea
+                      rows={2}
+                      maxLength={2000}
+                      value={disposalNotes}
+                      onChange={(e) => setDisposalNotes(e.target.value)}
+                      className="mt-1 w-full rounded border border-[#E5E7EB] px-2 py-1.5"
+                    />
+                  </label>
+                  <InqilabButton type="submit" size="sm" disabled={disposing}>
+                    {disposing ? "Disposing..." : "Dispose Asset"}
+                  </InqilabButton>
+                  <p className="text-[11px] text-[#6B7280]">
+                    Financial write-offs and GL postings remain excluded (OD-04).
+                  </p>
+                </form>
+              ) : (
+                <p className="text-xs text-[#6B7280]">
+                  {canWriteAsset
+                    ? "Active assets must be retired before operational disposal."
+                    : "Read-only view. Only authorized managers can dispose assets."}
+                </p>
+              )}
+            </InqilabCard>
+          </div>
 
           {/* Asset Photo Gallery */}
           <InqilabCard>

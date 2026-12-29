@@ -1,35 +1,42 @@
 from trytond.pool import Pool
 
-from . import asset, assignment, attachment, maintenance, procurement, stock_ops
+from . import (
+    advanced_stock,
+    asset,
+    assignment,
+    attachment,
+    maintenance,
+    procurement,
+    reporting_control,
+    stock_control,
+)
 
 
 def register():
     Pool.register(
         asset.AssetCategory,
         asset.Asset,
-        asset.AssetInspection,
-        asset.AssetDisposal,
         assignment.AssetAssignment,
         assignment.AssetTransfer,
         maintenance.AssetMaintenance,
         attachment.AssetAttachment,
         assignment.AssetAuditLog,
+        stock_control.StockReorderRule,
+        stock_control.StockAdjustmentRequest,
+        stock_control.InventoryAuditLog,
         procurement.Supplier,
         procurement.PurchaseRequisition,
         procurement.PurchaseRequisitionLine,
         procurement.PurchaseOrder,
         procurement.PurchaseOrderLine,
-        procurement.GoodsReceipt,
-        procurement.GoodsReceiptLine,
+        procurement.GoodsReceivedNote,
+        procurement.GoodsReceivedNoteLine,
         procurement.PurchaseReturn,
         procurement.PurchaseReturnLine,
-        stock_ops.StockReorderRule,
-        stock_ops.StockLotMeta,
-        stock_ops.StockAdjustment,
-        stock_ops.StockAdjustmentLine,
-        stock_ops.ProductBarcode,
-        stock_ops.ScheduledReport,
-        stock_ops.StockTransferIdempotency,
+        advanced_stock.StockBatch,
+        advanced_stock.InterWarehouseTransfer,
+        advanced_stock.InterWarehouseTransferLine,
+        reporting_control.ReportSchedule,
         module="inqilab_asset",
         type_="model",
     )

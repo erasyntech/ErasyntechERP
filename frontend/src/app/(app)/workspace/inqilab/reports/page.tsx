@@ -16,6 +16,7 @@ import { bffApi } from "@/lib/bff-client";
 const REPORT_TABS = [
   { key: "register", label: "Asset Register" },
   { key: "category-summary", label: "Category Summary" },
+  { key: "location-summary", label: "Location Summary" },
   { key: "assignments", label: "Assignments" },
   { key: "transfers", label: "Transfer History" },
   { key: "maintenance-history", label: "Maintenance History" },
@@ -79,7 +80,7 @@ export default function InqilabReportsPage() {
   return (
     <InqilabWorkspaceShell
       title="Asset Reports & Exports"
-      subtitle="Operational asset reports with CSV and Excel XLSX exports"
+      subtitle="Operational asset reports with CSV, Excel XLSX and PDF exports"
       actions={
         canExport ? (
           <div className="flex gap-2">
@@ -90,9 +91,15 @@ export default function InqilabReportsPage() {
               </InqilabButton>
             </a>
             <a href={bffApi.inqilab.exportReportUrl(reportKey, "xlsx", filterParams())}>
-              <InqilabButton size="sm">
+              <InqilabButton variant="outline" size="sm">
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 Export XLSX
+              </InqilabButton>
+            </a>
+            <a href={bffApi.inqilab.exportReportUrl(reportKey, "pdf", filterParams())}>
+              <InqilabButton size="sm">
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Export PDF
               </InqilabButton>
             </a>
           </div>

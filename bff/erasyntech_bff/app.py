@@ -171,6 +171,159 @@ class StockShipmentCreateRequest(BaseModel):
     planned_date: date | None = None
 
 
+class StockLocationCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    type: str = Field(default="storage", pattern="^(warehouse|storage|view)$")
+    code: str | None = Field(default=None, max_length=64)
+    parent_id: int | None = Field(default=None, gt=0)
+
+
+class StockLocationUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    code: str | None = Field(default=None, max_length=64)
+    active: bool | None = None
+
+
+class ReorderRuleCreateRequest(BaseModel):
+    product_id: int = Field(gt=0)
+    location_id: int = Field(gt=0)
+    min_qty: float = Field(ge=0)
+    reorder_qty: float = Field(ge=0)
+    target_qty: float = Field(ge=0)
+
+
+class ReorderRuleUpdateRequest(BaseModel):
+    min_qty: float | None = Field(default=None, ge=0)
+    reorder_qty: float | None = Field(default=None, ge=0)
+    target_qty: float | None = Field(default=None, ge=0)
+    active: bool | None = None
+
+
+class StockAdjustmentCreateRequest(BaseModel):
+    location_id: int = Field(gt=0)
+    product_id: int = Field(gt=0)
+    adjustment_qty: float
+    reason_code: str = Field(
+        pattern="^(count_variance|damage|loss|expiry|correction|found|other)$"
+    )
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class StockAdjustmentReasonRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class SupplierCreateRequest(BaseModel):
+    supplier_code: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=200)
+    party_id: int | None = Field(default=None, gt=0)
+    contact_person: str | None = Field(default=None, max_length=160)
+    phone: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=200)
+    address: str | None = Field(default=None, max_length=1000)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class SupplierUpdateRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    contact_person: str | None = Field(default=None, max_length=160)
+    phone: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, max_length=200)
+    address: str | None = Field(default=None, max_length=1000)
+    notes: str | None = Field(default=None, max_length=2000)
+    active: bool | None = None
+
+
+class ProcurementQtyLine(BaseModel):
+    product_id: int = Field(gt=0)
+    quantity: float = Field(gt=0)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class RequisitionCreateRequest(BaseModel):
+    req_number: str = Field(min_length=1, max_length=64)
+    warehouse_id: int = Field(gt=0)
+    lines: list[ProcurementQtyLine] = Field(min_length=1)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class PurchaseOrderCreateRequest(BaseModel):
+    po_number: str = Field(min_length=1, max_length=64)
+    supplier_id: int = Field(gt=0)
+    warehouse_id: int = Field(gt=0)
+    requisition_id: int | None = Field(default=None, gt=0)
+    lines: list[ProcurementQtyLine] = Field(min_length=1)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class GrnLineInput(BaseModel):
+    po_line_id: int = Field(gt=0)
+    received_qty: float = Field(ge=0)
+    rejected_qty: float = Field(default=0.0, ge=0)
+
+
+class GrnCreateRequest(BaseModel):
+    grn_number: str = Field(min_length=1, max_length=64)
+    purchase_order_id: int = Field(gt=0)
+    lines: list[GrnLineInput] = Field(min_length=1)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class PurchaseReturnLineInput(BaseModel):
+    grn_line_id: int = Field(gt=0)
+    return_qty: float = Field(gt=0)
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class PurchaseReturnCreateRequest(BaseModel):
+    return_number: str = Field(min_length=1, max_length=64)
+    grn_id: int = Field(gt=0)
+    lines: list[PurchaseReturnLineInput] = Field(min_length=1)
+    notes: str | None = Field(default=None, max_length=2000)
+
+
+class ProcurementReasonRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class StockBatchCreateRequest(BaseModel):
+    product_id: int = Field(gt=0)
+    lot_number: str = Field(min_length=1, max_length=64)
+    barcode: str | None = Field(default=None, max_length=64)
+    manufacture_date: date | None = None
+    expiry_date: date | None = None
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class StockTransferLineInput(BaseModel):
+    product_id: int = Field(gt=0)
+    quantity: float = Field(gt=0)
+    batch_id: int | None = Field(default=None, gt=0)
+
+
+class StockTransferCreateRequest(BaseModel):
+    transfer_number: str = Field(min_length=1, max_length=64)
+    from_warehouse_id: int = Field(gt=0)
+    to_warehouse_id: int = Field(gt=0)
+    lines: list[StockTransferLineInput] = Field(min_length=1)
+    notes: str | None = Field(default=None, max_length=1000)
+
+
+class ReportScheduleCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    report_key: str = Field(min_length=1, max_length=64)
+    export_format: str = Field(default="csv", pattern="^(csv|xlsx|pdf)$")
+    frequency: str = Field(pattern="^(daily|weekly|monthly)$")
+    timezone: str = Field(default="UTC", min_length=1, max_length=64)
+    filters_json: str | None = Field(default=None, max_length=2000)
+
+
+class ReportScheduleUpdateRequest(BaseModel):
+    enabled: bool | None = None
+    frequency: str | None = Field(default=None, pattern="^(daily|weekly|monthly)$")
+    export_format: str | None = Field(default=None, pattern="^(csv|xlsx|pdf)$")
+
+
 class AssetCategoryCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     code: str = Field(min_length=1, max_length=64)
@@ -188,6 +341,27 @@ class PhysicalAssetCreateRequest(BaseModel):
     description: str | None = Field(default=None, max_length=2000)
     purchase_reference: str | None = Field(default=None, max_length=128)
     purchase_date: date | None = None
+
+
+class AssetWarrantyUpdateRequest(BaseModel):
+    warranty_start_date: date | None = None
+    warranty_end_date: date | None = None
+    warranty_provider: str | None = Field(default=None, max_length=200)
+    warranty_reference: str | None = Field(default=None, max_length=128)
+    warranty_notes: str | None = Field(default=None, max_length=2000)
+
+
+class AssetDisposeRequest(BaseModel):
+    disposal_reason: str = Field(min_length=1, max_length=1000)
+    disposal_method: str = Field(
+        pattern="^(scrap|donation|sale|lost|write_off|other)$"
+    )
+    disposal_notes: str | None = Field(default=None, max_length=2000)
+    disposal_date: date | None = None
+
+
+class AssetQrLabelsRequest(BaseModel):
+    asset_ids: list[int] = Field(min_length=1, max_length=100)
 
 
 class AssetAssignmentCreateRequest(BaseModel):
@@ -680,6 +854,7 @@ def create_bff_app(
                 "display_name": s.display_name,
                 "role": s.role_name,
                 "permissions": sorted(p.value for p in s.permissions),
+                "platform_permissions": sorted(p.value for p in s.platform_permissions),
             },
             "context": {
                 "tenant_id": str(s.tenant_id),
@@ -1244,6 +1419,915 @@ def create_bff_app(
             limit=limit,
         )
 
+    @app.post("/api/v1/inventory/locations", status_code=201)
+    def create_location(
+        body: StockLocationCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_WAREHOUSE_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.create_stock_location(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            name=body.name,
+            loc_type=body.type,
+            code=body.code,
+            parent_id=body.parent_id,
+        )
+        emit_audit_event(
+            event_type="inventory_location_create",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "type": result["type"]},
+        )
+        return result
+
+    @app.patch("/api/v1/inventory/locations/{location_id}")
+    def update_location(
+        location_id: int,
+        body: StockLocationUpdateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_WAREHOUSE_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.update_stock_location(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            location_id,
+            name=body.name,
+            code=body.code,
+            active=body.active,
+        )
+        emit_audit_event(
+            event_type="inventory_location_update",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "active": result["active"]},
+        )
+        return result
+
+    @app.get("/api/v1/inventory/on-hand")
+    def get_inventory_on_hand(
+        product_id: int | None = None,
+        location_id: int | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_inventory_on_hand(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            product_id=product_id,
+            location_id=location_id,
+            offset=offset,
+            limit=limit,
+        )
+
+    @app.get("/api/v1/inventory/counts")
+    def list_inventory_counts(
+        state: str | None = None,
+        location_id: int | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_stock_inventories(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            state=state,
+            location_id=location_id,
+            offset=offset,
+            limit=limit,
+        )
+
+    @app.get("/api/v1/inventory/counts/{inventory_id}")
+    def get_inventory_count_detail(
+        inventory_id: int,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_stock_inventory(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            inventory_id,
+        )
+
+    @app.get("/api/v1/inventory/shipments")
+    def list_inventory_shipments(
+        kind: str | None = None,
+        state: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_stock_shipments(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            kind=kind,
+            state=state,
+            offset=offset,
+            limit=limit,
+        )
+
+    @app.get("/api/v1/inventory/shipments/{kind}/{shipment_id}")
+    def get_inventory_shipment_detail(
+        kind: str,
+        shipment_id: int,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_stock_shipment(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            kind=kind,
+            shipment_id=shipment_id,
+        )
+
+    @app.get("/api/v1/inventory/reorder-rules")
+    def list_reorder_rules(
+        active_only: bool = False,
+        location_id: int | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_reorder_rules(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            active_only=active_only,
+            location_id=location_id,
+            offset=offset,
+            limit=limit,
+        )
+
+    @app.post("/api/v1/inventory/reorder-rules", status_code=201)
+    def create_reorder_rule(
+        body: ReorderRuleCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.create_reorder_rule(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            product_id=body.product_id,
+            location_id=body.location_id,
+            min_qty=body.min_qty,
+            reorder_qty=body.reorder_qty,
+            target_qty=body.target_qty,
+        )
+        emit_audit_event(
+            event_type="inventory_reorder_rule_create",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"])},
+        )
+        return result
+
+    @app.patch("/api/v1/inventory/reorder-rules/{rule_id}")
+    def update_reorder_rule(
+        rule_id: int,
+        body: ReorderRuleUpdateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.update_reorder_rule(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            rule_id,
+            actor_subject=ctx.session.subject,
+            min_qty=body.min_qty,
+            reorder_qty=body.reorder_qty,
+            target_qty=body.target_qty,
+            active=body.active,
+        )
+        emit_audit_event(
+            event_type="inventory_reorder_rule_update",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "active": result["active"]},
+        )
+        return result
+
+    @app.get("/api/v1/inventory/alerts/low-stock")
+    def get_low_stock_alerts(
+        location_id: int | None = None,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_low_stock_alerts(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            location_id=location_id,
+        )
+
+    @app.get("/api/v1/inventory/adjustments")
+    def list_adjustment_requests(
+        state: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_adjustment_requests(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            state=state,
+            offset=offset,
+            limit=limit,
+        )
+
+    @app.post("/api/v1/inventory/adjustments", status_code=201)
+    def create_adjustment_request(
+        body: StockAdjustmentCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.create_adjustment_request(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            location_id=body.location_id,
+            product_id=body.product_id,
+            adjustment_qty=body.adjustment_qty,
+            reason_code=body.reason_code,
+            notes=body.notes,
+        )
+        emit_audit_event(
+            event_type="inventory_adjustment_request",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "reason_code": result["reason_code"]},
+        )
+        return result
+
+    @app.post("/api/v1/inventory/adjustments/{request_id}/approve")
+    def approve_adjustment_request(
+        request_id: int,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_ADJUST_APPROVE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.approve_adjustment_request(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            request_id,
+            actor_subject=ctx.session.subject,
+            enforce_maker_checker=True,
+        )
+        emit_audit_event(
+            event_type="inventory_adjustment_approve",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "state": result["state"]},
+        )
+        return result
+
+    @app.post("/api/v1/inventory/adjustments/{request_id}/reject")
+    def reject_adjustment_request(
+        request_id: int,
+        body: StockAdjustmentReasonRequest | None = None,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_ADJUST_APPROVE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.reject_adjustment_request(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            request_id,
+            actor_subject=ctx.session.subject,
+            reason=body.reason if body else None,
+        )
+        emit_audit_event(
+            event_type="inventory_adjustment_reject",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "state": result["state"]},
+        )
+        return result
+
+    @app.post("/api/v1/inventory/adjustments/{request_id}/cancel")
+    def cancel_adjustment_request(
+        request_id: int,
+        body: StockAdjustmentReasonRequest | None = None,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.cancel_adjustment_request(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            request_id,
+            actor_subject=ctx.session.subject,
+            reason=body.reason if body else None,
+        )
+        emit_audit_event(
+            event_type="inventory_adjustment_cancel",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "state": result["state"]},
+        )
+        return result
+
+    @app.get("/api/v1/inventory/audit")
+    def list_inventory_audit(
+        entity_type: str | None = None,
+        event_type: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_AUDIT_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_inventory_audit_events(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            entity_type=entity_type,
+            event_type=event_type,
+            offset=offset,
+            limit=limit,
+        )
+
+    @app.get("/api/v1/inventory/suppliers")
+    def list_suppliers(
+        search: str | None = None,
+        active: bool | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.SUPPLIER_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_suppliers(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            search=search,
+            active=active,
+            offset=offset,
+            limit=limit,
+        )
+
+    @app.get("/api/v1/inventory/suppliers/{supplier_id}")
+    def get_supplier(
+        supplier_id: int,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.SUPPLIER_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_supplier(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            supplier_id,
+        )
+
+    @app.post("/api/v1/inventory/suppliers", status_code=201)
+    def create_supplier(
+        body: SupplierCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.SUPPLIER_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.create_supplier(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            supplier_code=body.supplier_code,
+            name=body.name,
+            party_id=body.party_id,
+            contact_person=body.contact_person,
+            phone=body.phone,
+            email=body.email,
+            address=body.address,
+            notes=body.notes,
+        )
+        emit_audit_event(
+            event_type="inventory_supplier_create",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "supplier_code": result["supplier_code"]},
+        )
+        return result
+
+    @app.patch("/api/v1/inventory/suppliers/{supplier_id}")
+    def update_supplier(
+        supplier_id: int,
+        body: SupplierUpdateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.SUPPLIER_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.update_supplier(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            supplier_id,
+            actor_subject=ctx.session.subject,
+            name=body.name,
+            contact_person=body.contact_person,
+            phone=body.phone,
+            email=body.email,
+            address=body.address,
+            notes=body.notes,
+            active=body.active,
+        )
+        emit_audit_event(
+            event_type="inventory_supplier_update",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "active": result["active"]},
+        )
+        return result
+
+    # ------------------------------------------------------------------
+    # Phase 3C-2 Non-GL Procurement Workflows (MOD-04)
+    # ------------------------------------------------------------------
+    @app.get("/api/v1/inventory/procurement/requisitions")
+    def list_requisitions(
+        state: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_requisitions(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            state=state, offset=offset, limit=limit,
+        )
+
+    @app.get("/api/v1/inventory/procurement/requisitions/{req_id}")
+    def get_requisition(
+        req_id: int,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_requisition(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id, req_id
+        )
+
+    @app.post("/api/v1/inventory/procurement/requisitions", status_code=201)
+    def create_requisition(
+        body: RequisitionCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.create_requisition(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            req_number=body.req_number,
+            warehouse_id=body.warehouse_id,
+            lines=[ln.model_dump() for ln in body.lines],
+            notes=body.notes,
+        )
+
+    @app.post("/api/v1/inventory/procurement/requisitions/{req_id}/{action}")
+    def transition_requisition(
+        req_id: int,
+        action: str,
+        body: ProcurementReasonRequest | None = None,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        required = (
+            Permission.PROCUREMENT_APPROVE
+            if action in ("approve", "reject")
+            else Permission.PROCUREMENT_WRITE
+        )
+        if required not in ctx.session.permissions:
+            raise HTTPException(status_code=403, detail=f"Missing permission: {required.value}")
+        return tryton.transition_requisition(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            req_id=req_id,
+            action=action,
+            actor_subject=ctx.session.subject,
+            reason=body.reason if body else None,
+        )
+
+    @app.get("/api/v1/inventory/procurement/purchase-orders")
+    def list_procurement_pos(
+        state: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_procurement_pos(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            state=state, offset=offset, limit=limit,
+        )
+
+    @app.get("/api/v1/inventory/procurement/purchase-orders/{po_id}")
+    def get_procurement_po(
+        po_id: int,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_procurement_po(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id, po_id
+        )
+
+    @app.post("/api/v1/inventory/procurement/purchase-orders", status_code=201)
+    def create_procurement_po(
+        body: PurchaseOrderCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.create_procurement_po(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            po_number=body.po_number,
+            supplier_id=body.supplier_id,
+            warehouse_id=body.warehouse_id,
+            requisition_id=body.requisition_id,
+            lines=[ln.model_dump() for ln in body.lines],
+            notes=body.notes,
+        )
+
+    @app.post("/api/v1/inventory/procurement/purchase-orders/{po_id}/{action}")
+    def transition_procurement_po(
+        po_id: int,
+        action: str,
+        body: ProcurementReasonRequest | None = None,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        required = (
+            Permission.PROCUREMENT_APPROVE
+            if action in ("approve", "reject")
+            else Permission.PROCUREMENT_WRITE
+        )
+        if required not in ctx.session.permissions:
+            raise HTTPException(status_code=403, detail=f"Missing permission: {required.value}")
+        return tryton.transition_procurement_po(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            po_id=po_id,
+            action=action,
+            actor_subject=ctx.session.subject,
+            reason=body.reason if body else None,
+        )
+
+    @app.get("/api/v1/inventory/procurement/grns")
+    def list_grns(
+        state: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_grns(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            state=state, offset=offset, limit=limit,
+        )
+
+    @app.post("/api/v1/inventory/procurement/grns", status_code=201)
+    def create_grn(
+        body: GrnCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.create_grn(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            grn_number=body.grn_number,
+            purchase_order_id=body.purchase_order_id,
+            lines=[ln.model_dump() for ln in body.lines],
+            notes=body.notes,
+        )
+
+    @app.post("/api/v1/inventory/procurement/grns/{grn_id}/post")
+    def post_grn(
+        grn_id: int,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.post_grn(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            grn_id=grn_id, actor_subject=ctx.session.subject,
+        )
+
+    @app.get("/api/v1/inventory/procurement/returns")
+    def list_purchase_returns(
+        state: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_purchase_returns(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            state=state, offset=offset, limit=limit,
+        )
+
+    @app.post("/api/v1/inventory/procurement/returns", status_code=201)
+    def create_purchase_return(
+        body: PurchaseReturnCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.create_purchase_return(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            return_number=body.return_number,
+            grn_id=body.grn_id,
+            lines=[ln.model_dump() for ln in body.lines],
+            notes=body.notes,
+        )
+
+    @app.post("/api/v1/inventory/procurement/returns/{return_id}/post")
+    def post_purchase_return(
+        return_id: int,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.PROCUREMENT_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.post_purchase_return(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            return_id=return_id, actor_subject=ctx.session.subject,
+        )
+
+    # ------------------------------------------------------------------
+    # Phase 3D-1 Batch/Lot, Expiry, Barcode & Inter-Warehouse Transfers
+    # ------------------------------------------------------------------
+    @app.get("/api/v1/inventory/batches")
+    def list_stock_batches(
+        product_id: int | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_stock_batches(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            product_id=product_id, offset=offset, limit=limit,
+        )
+
+    @app.post("/api/v1/inventory/batches", status_code=201)
+    def create_stock_batch(
+        body: StockBatchCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.create_stock_batch(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            product_id=body.product_id,
+            lot_number=body.lot_number,
+            barcode=body.barcode,
+            manufacture_date=body.manufacture_date,
+            expiry_date=body.expiry_date,
+            notes=body.notes,
+        )
+
+    @app.get("/api/v1/inventory/batches/expiry-alerts")
+    def get_batch_expiry_alerts(
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_batch_expiry_alerts(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id
+        )
+
+    @app.get("/api/v1/inventory/barcode/{barcode}")
+    def lookup_barcode(
+        barcode: str,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.lookup_barcode(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id, barcode
+        )
+
+    @app.get("/api/v1/inventory/transfers")
+    def list_stock_transfers(
+        state: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_stock_transfers(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            state=state, offset=offset, limit=limit,
+        )
+
+    @app.get("/api/v1/inventory/transfers/{transfer_id}")
+    def get_stock_transfer(
+        transfer_id: int,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_stock_transfer(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id, transfer_id
+        )
+
+    @app.post("/api/v1/inventory/transfers", status_code=201)
+    def create_stock_transfer(
+        body: StockTransferCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_WRITE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.create_stock_transfer(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            transfer_number=body.transfer_number,
+            from_warehouse_id=body.from_warehouse_id,
+            to_warehouse_id=body.to_warehouse_id,
+            lines=[ln.model_dump() for ln in body.lines],
+            notes=body.notes,
+        )
+
+    @app.post("/api/v1/inventory/transfers/{transfer_id}/{action}")
+    def transition_stock_transfer(
+        transfer_id: int,
+        action: str,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        required = (
+            Permission.INVENTORY_TRANSFER_APPROVE
+            if action == "approve"
+            else Permission.INVENTORY_WRITE
+        )
+        if required not in ctx.session.permissions:
+            raise HTTPException(status_code=403, detail=f"Missing permission: {required.value}")
+        return tryton.transition_stock_transfer(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            transfer_id=transfer_id,
+            action=action,
+            actor_subject=ctx.session.subject,
+        )
+
+    # ------------------------------------------------------------------
+    # Phase 3E Advanced Reports, Operational Valuation, Approvals & Schedules
+    # ------------------------------------------------------------------
+    @app.get("/api/v1/inventory/reports/{report_key}")
+    def run_inventory_report(
+        report_key: str,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.run_inventory_report(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            report_key=report_key, offset=offset, limit=limit,
+        )
+
+    @app.get("/api/v1/inventory/reports/{report_key}/export")
+    def export_inventory_report(
+        report_key: str,
+        format: str = "csv",
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.ASSET_REPORT_EXPORT, mod_id="MOD-04")
+        ),
+    ) -> Response:
+        content, media_type, filename = tryton.export_inventory_report(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            report_key=report_key, fmt=format,
+        )
+        return Response(
+            content=content,
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="{filename}"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get("/api/v1/inventory/approvals/queue")
+    def get_central_approval_queue(
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.get_central_approval_queue(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id
+        )
+
+    @app.get("/api/v1/inventory/report-schedules")
+    def list_report_schedules(
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.INVENTORY_READ, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.list_report_schedules(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            offset=offset, limit=limit,
+        )
+
+    @app.post("/api/v1/inventory/report-schedules", status_code=201)
+    def create_report_schedule(
+        body: ReportScheduleCreateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.REPORT_SCHEDULE_MANAGE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.create_report_schedule(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            actor_subject=ctx.session.subject,
+            name=body.name,
+            report_key=body.report_key,
+            export_format=body.export_format,
+            frequency=body.frequency,
+            timezone_name=body.timezone,
+            filters_json=body.filters_json,
+        )
+
+    @app.patch("/api/v1/inventory/report-schedules/{schedule_id}")
+    def update_report_schedule(
+        schedule_id: int,
+        body: ReportScheduleUpdateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.REPORT_SCHEDULE_MANAGE, mod_id="MOD-04")
+        ),
+    ) -> dict[str, Any]:
+        return tryton.update_report_schedule(
+            ctx.db_name, ctx.session.tryton_user_id, ctx.session.company_id,
+            schedule_id,
+            actor_subject=ctx.session.subject,
+            enabled=body.enabled,
+            frequency=body.frequency,
+            export_format=body.export_format,
+        )
+
     @app.get("/api/v1/inventory/moves")
     def list_stock_moves(
         offset: int = 0,
@@ -1735,8 +2819,143 @@ def create_bff_app(
         )
         return result
 
-    from .expansion_routes import create_expansion_router
-    app.include_router(create_expansion_router(require_access=require_access))
+    @app.post("/api/v1/assets/qr-labels/pdf")
+    def export_asset_qr_labels_pdf(
+        body: AssetQrLabelsRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
+        ),
+    ) -> Response:
+        from .qr_codes import render_qr_labels_pdf
+
+        label_data = tryton.get_assets_for_labels(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            asset_ids=body.asset_ids,
+        )
+        pdf_bytes = render_qr_labels_pdf(
+            label_data["assets"],
+            company_name=label_data["company_name"],
+        )
+        emit_audit_event(
+            event_type="asset_qr_labels_export",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"asset_count": len(label_data["assets"])},
+        )
+        return Response(
+            content=pdf_bytes,
+            media_type="application/pdf",
+            headers={
+                "Content-Disposition": 'attachment; filename="inqilab-asset-qr-labels.pdf"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.get("/api/v1/assets/{asset_id}/qr")
+    def get_asset_qr_code(
+        asset_id: int,
+        format: str = "svg",
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
+        ),
+    ) -> Response:
+        from .qr_codes import normalize_asset_code_for_qr, render_qr_svg
+
+        if format not in ("svg", "json"):
+            raise HTTPException(status_code=400, detail="Unsupported QR format. Use 'svg' or 'json'.")
+        asset = tryton.get_physical_asset(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            asset_id,
+        )
+        normalized_code = normalize_asset_code_for_qr(str(asset["asset_code"]))
+        if format == "json":
+            return JSONResponse(
+                content={
+                    "asset_id": asset["id"],
+                    "asset_code": normalized_code,
+                    "name": asset["name"],
+                    "qr_payload": normalized_code,
+                },
+                headers={"Cache-Control": "no-store"},
+            )
+        svg = render_qr_svg(normalized_code)
+        return Response(
+            content=svg.encode("utf-8"),
+            media_type="image/svg+xml",
+            headers={
+                "Content-Disposition": f'inline; filename="{normalized_code}-qr.svg"',
+                "Cache-Control": "no-store",
+            },
+        )
+
+    @app.patch("/api/v1/assets/{asset_id}/warranty")
+    def update_asset_warranty(
+        asset_id: int,
+        body: AssetWarrantyUpdateRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.ASSET_WRITE, mod_id="MOD-21")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.update_asset_warranty(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            asset_id=asset_id,
+            actor_subject=ctx.session.subject,
+            warranty_start_date=body.warranty_start_date,
+            warranty_end_date=body.warranty_end_date,
+            warranty_provider=body.warranty_provider,
+            warranty_reference=body.warranty_reference,
+            warranty_notes=body.warranty_notes,
+        )
+        emit_audit_event(
+            event_type="asset_warranty_update",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={"resource_id": str(result["id"]), "warranty_status": result["warranty_status"]},
+        )
+        return result
+
+    @app.post("/api/v1/assets/{asset_id}/dispose")
+    def dispose_physical_asset(
+        asset_id: int,
+        body: AssetDisposeRequest,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.ASSET_WRITE, mod_id="MOD-21")
+        ),
+    ) -> dict[str, Any]:
+        result = tryton.dispose_physical_asset(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            asset_id=asset_id,
+            actor_subject=ctx.session.subject,
+            disposal_reason=body.disposal_reason,
+            disposal_method=body.disposal_method,
+            disposal_notes=body.disposal_notes,
+            disposal_date=body.disposal_date,
+        )
+        emit_audit_event(
+            event_type="asset_dispose",
+            outcome="allow",
+            correlation_id=ctx.correlation_id,
+            subject=ctx.session.subject,
+            tenant_id=str(ctx.session.tenant_id),
+            detail={
+                "resource_id": str(result["id"]),
+                "disposal_method": result["disposal_method"],
+                "status": result["status"],
+            },
+        )
+        return result
 
     @app.get("/api/v1/assets/{asset_id}")
     def get_physical_asset(
@@ -1949,6 +3168,33 @@ def create_bff_app(
             detail={"assignment_id": str(assignment_id), "asset_id": str(result["asset_id"])},
         )
         return result
+
+    @app.get("/api/v1/assets/{asset_id}/audit")
+    def list_asset_audit(
+        asset_id: int,
+        event_type: str | None = None,
+        offset: int = 0,
+        limit: int = 50,
+        ctx: ResolvedRequestContext = Depends(
+            require_access(Permission.ASSET_READ, mod_id="MOD-21")
+        ),
+    ) -> dict[str, Any]:
+        # Enforce company/tenant ownership of the target asset before returning audit rows.
+        tryton.get_physical_asset(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            ctx.session.company_id,
+            asset_id,
+        )
+        return tryton.list_asset_audit_events(
+            ctx.db_name,
+            ctx.session.tryton_user_id,
+            company_id=ctx.session.company_id,
+            asset_id=asset_id,
+            event_type=event_type,
+            offset=offset,
+            limit=limit,
+        )
 
     @app.get("/api/v1/assets/{asset_id}/transfers")
     def list_asset_transfers(

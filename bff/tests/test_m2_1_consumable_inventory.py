@@ -85,7 +85,9 @@ class _StubControlPlane:
 
 
 def _init_sqlite_tryton(tmp_path: Path) -> tuple[Path, str, dict[str, int], TrytonAdapter]:
-    db_name = "m2_1_1_test"
+    import uuid
+    unique_id = uuid.uuid4().hex[:8]
+    db_name = f"m2_1_1_test_{unique_id}"
     os.environ["TZ"] = "UTC"
     os.environ["DB_NAME"] = db_name
     sqlite3.connect(tmp_path / f"{db_name}.sqlite").close()

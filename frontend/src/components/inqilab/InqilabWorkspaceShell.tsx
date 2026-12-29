@@ -7,11 +7,15 @@ import {
   ArrowLeftRight,
   BarChart3,
   Boxes,
+  Building2,
+  ClipboardCheck,
   LayoutDashboard,
   LogOut,
   Menu,
   Package,
   ShieldAlert,
+  ShoppingCart,
+  Warehouse,
   Wrench,
   X,
 } from "lucide-react";
@@ -52,16 +56,22 @@ const INQILAB_NAV: readonly NavLink[] = [
     permission: "inventory:read",
   },
   {
-    href: "/workspace/inqilab/stock",
-    label: "Stock Ops & Barcodes",
-    icon: Boxes,
-    permission: "inventory:read",
+    href: "/workspace/inqilab/suppliers",
+    label: "Suppliers & Vendors",
+    icon: Building2,
+    permission: "supplier:read",
   },
   {
     href: "/workspace/inqilab/procurement",
     label: "Procurement",
-    icon: Package,
+    icon: ShoppingCart,
     permission: "procurement:read",
+  },
+  {
+    href: "/workspace/inqilab/warehouse",
+    label: "Warehouse",
+    icon: Warehouse,
+    permission: "inventory:read",
   },
   {
     href: "/workspace/inqilab/assets",
@@ -86,6 +96,12 @@ const INQILAB_NAV: readonly NavLink[] = [
     labelKey: "inqilab.nav.reports",
     icon: BarChart3,
     permission: "asset:read",
+  },
+  {
+    href: "/workspace/inqilab/control",
+    label: "Inventory Control",
+    icon: ClipboardCheck,
+    permission: "inventory:read",
   },
 ];
 
@@ -137,7 +153,7 @@ export function InqilabWorkspaceShell({
         </button>
       </div>
 
-      <nav aria-label="Inqilab Inventory Navigation" className="flex-1 space-y-1 p-3">
+      <nav aria-label="Inqilab Inventory Navigation" className="flex-1 overflow-y-auto space-y-1 p-3">
         {visibleNav.map((item) => {
           const Icon = item.icon;
           const active = item.exact
@@ -157,9 +173,7 @@ export function InqilabWorkspaceShell({
               )}
             >
               <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {item.labelKey ? t(item.labelKey) : item.label}
-              </span>
+              <span className="truncate">{item.labelKey ? t(item.labelKey) : item.label}</span>
             </Link>
           );
         })}
@@ -235,6 +249,35 @@ export function InqilabWorkspaceShell({
           <p className="mt-1 text-sm text-[#6B7280]">
             Inventory & Asset Management (MOD-04) is not enabled for the active tenant.
           </p>
+        </InqilabCard>
+      </div>
+    );
+  }
+
+  const hasAnyInqilabAccess =
+    hasPermission("asset:read") ||
+    hasPermission("inventory:read") ||
+    hasPermission("supplier:read") ||
+    hasPermission("procurement:read");
+
+  if (!hasAnyInqilabAccess) {
+    return (
+      <div className="theme-inqilab flex min-h-screen items-center justify-center bg-[#F9FAFB] p-6">
+        <InqilabCard className="max-w-md text-center">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#FEE2E2] text-[#B91C1C]">
+            <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 text-lg font-semibold text-[#111827]">
+            Access Denied
+          </h1>
+          <p className="mt-1 text-sm text-[#6B7280]">
+            You do not have permission to access the Inqilab Inventory Workspace.
+          </p>
+          <div className="mt-5">
+            <Link href="/admin/cms">
+              <InqilabButton>Return to CMS</InqilabButton>
+            </Link>
+          </div>
         </InqilabCard>
       </div>
     );

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import secrets
-from datetime import date
+from datetime import datetime, timezone
+import json
 
+from sql import Null
 from trytond.exceptions import UserError
 from trytond.model import ModelSQL, ModelView, Unique, Workflow, fields
 from trytond.pool import Pool
@@ -13,6 +14,75 @@ from trytond.transaction import Transaction
 
 
 ALLOWED_LOCATION_TYPES = frozenset({"warehouse", "storage"})
+
+_AUDITABLE_ASSET_FIELDS = frozenset(
+    {
+        "name",
+        "category",
+        "product",
+        "serial_number",
+        "brand",
+        "model_name",
+        "description",
+        "purchase_reference",
+        "purchase_date",
+        "location",
+        "warranty_start_date",
+        "warranty_end_date",
+        "warranty_provider",
+        "warranty_reference",
+        "warranty_notes",
+    }
+)
+
+DISPOSAL_METHODS = (
+    (None, ""),
+    ("scrap", "Scrap"),
+    ("donation", "Donation"),
+    ("sale", "Sale"),
+    ("lost", "Lost / Missing"),
+    ("write_off", "Operational Write-Off (Non-GL)"),
+    ("other", "Other"),
+)
+
+
+def _safe_audit_value(val):
+    if val is None or isinstance(val, (bool, int, float, str)):
+        return val
+    if hasattr(val, "id"):
+        return val.id
+    return str(val)
+
+
+def _emit_asset_audit(
+    *,
+    company_id: int,
+    asset_id: int,
+    event_type: str,
+    detail: dict | None = None,
+) -> None:
+    tx = Transaction()
+    if tx.context.get("_skip_asset_audit"):
+        return
+    Audit = Pool().get("inqilab.asset.audit")
+    actor_uid = tx.user if tx.user and tx.user > 0 else None
+    actor_subject = (
+        tx.context.get("_audit_actor_subject")
+        or (f"tryton-uid:{tx.user}" if tx.user else "system")
+    )
+    Audit.create(
+        [
+            {
+                "company": company_id,
+                "asset": asset_id,
+                "event_type": event_type,
+                "actor_user": actor_uid,
+                "actor_subject": str(actor_subject),
+                "detail": json.dumps(detail, sort_keys=True) if detail is not None else None,
+                "occurred_at": datetime.now(timezone.utc).replace(tzinfo=None),
+            }
+        ]
+    )
 
 
 def _normalize_optional_code(val: str | None) -> str | None:
@@ -26,11 +96,6 @@ def _normalize_required_code(val: str | None) -> str:
     if val is None or not val.strip():
         raise UserError("Code cannot be empty.")
     return val.strip().upper()
-
-
-def _generate_opaque_qr_token() -> str:
-    """Opaque random identifier — exposes zero private or tenant data."""
-    return f"QR-{secrets.token_urlsafe(12).upper().replace('_', '').replace('-', '')[:16]}"
 
 
 class AssetCategory(ModelSQL, ModelView):
@@ -95,7 +160,6 @@ class Asset(Workflow, ModelSQL, ModelView):
 
     company = fields.Many2One("company.company", "Company", required=True)
     asset_code = fields.Char("Asset Code", required=True, readonly=True)
-    qr_token = fields.Char("QR Token", readonly=True)
     name = fields.Char("Name", required=True)
     category = fields.Many2One(
         "inqilab.asset.category",
@@ -114,10 +178,20 @@ class Asset(Workflow, ModelSQL, ModelView):
     description = fields.Text("Description")
     purchase_reference = fields.Char("Purchase Reference")
     purchase_date = fields.Date("Purchase Date")
-    warranty_provider = fields.Char("Warranty Provider")
     warranty_start_date = fields.Date("Warranty Start Date")
     warranty_end_date = fields.Date("Warranty End Date")
-    warranty_terms = fields.Text("Warranty Terms")
+    warranty_provider = fields.Char("Warranty Provider")
+    warranty_reference = fields.Char("Warranty Reference")
+    warranty_notes = fields.Text("Warranty Notes")
+    disposal_reason = fields.Text("Disposal Reason", readonly=True)
+    disposal_method = fields.Selection(
+        list(DISPOSAL_METHODS),
+        "Disposal Method",
+        readonly=True,
+    )
+    disposal_notes = fields.Text("Disposal Notes", readonly=True)
+    disposal_date = fields.Date("Disposal Date", readonly=True)
+    disposed_by = fields.Char("Disposed By", readonly=True)
     location = fields.Many2One(
         "stock.location",
         "Location",
@@ -151,11 +225,6 @@ class Asset(Workflow, ModelSQL, ModelView):
                 Unique(t, t.company, t.serial_number),
                 "inqilab_asset.msg_asset_serial_unique",
             ),
-            (
-                "qr_token_uniq",
-                Unique(t, t.qr_token),
-                "inqilab_asset.msg_asset_qr_unique",
-            ),
         ]
         cls._transitions |= {
             ("registered", "active"),
@@ -163,7 +232,6 @@ class Asset(Workflow, ModelSQL, ModelView):
             ("active", "retired"),
             ("retired", "disposed"),
             ("registered", "disposed"),
-            ("active", "disposed"),
         }
 
     @staticmethod
@@ -173,16 +241,6 @@ class Asset(Workflow, ModelSQL, ModelView):
     @staticmethod
     def default_company():
         return Transaction().context.get("company")
-
-    def get_warranty_status(self, today: date | None = None) -> str:
-        if not self.warranty_end_date:
-            return "none"
-        ref = today or date.today()
-        if self.warranty_end_date < ref:
-            return "expired"
-        if (self.warranty_end_date - ref).days <= 30:
-            return "expiring_soon"
-        return "active"
 
     @classmethod
     def validate(cls, assets):
@@ -204,7 +262,7 @@ class Asset(Workflow, ModelSQL, ModelView):
                 and asset.warranty_end_date < asset.warranty_start_date
             ):
                 raise UserError(
-                    "Warranty end date cannot precede warranty start date."
+                    "Warranty end date cannot be earlier than warranty start date."
                 )
 
     @classmethod
@@ -223,29 +281,69 @@ class Asset(Workflow, ModelSQL, ModelView):
                 v["company"] = Transaction().context.get("company")
             if "serial_number" in v:
                 v["serial_number"] = _normalize_optional_code(v["serial_number"])
-            if not v.get("qr_token"):
-                v["qr_token"] = _generate_opaque_qr_token()
             if not v.get("asset_code"):
                 with Transaction().set_context(company=v["company"]):
                     v["asset_code"] = Sequence(seq_id).get()
             prepared.append(v)
-        return super().create(prepared)
+        records = super().create(prepared)
+        for rec in records:
+            _emit_asset_audit(
+                company_id=rec.company.id,
+                asset_id=rec.id,
+                event_type="asset_created",
+                detail={
+                    "asset_code": rec.asset_code,
+                    "name": rec.name,
+                    "status": rec.status,
+                    "category_id": rec.category.id if rec.category else None,
+                    "location_id": rec.location.id if rec.location else None,
+                },
+            )
+        return records
 
     @classmethod
     def write(cls, *args):
         allow_status = bool(Transaction().context.get("_allow_status_transition"))
+        allow_disposal_meta = bool(Transaction().context.get("_allow_disposal_metadata"))
+        skip_audit = bool(Transaction().context.get("_skip_asset_audit"))
+        disposal_keys = frozenset(
+            {"disposal_reason", "disposal_method", "disposal_notes", "disposal_date", "disposed_by"}
+        )
         actions = iter(args)
         new_args = []
+        change_snapshots = []
         for records, values in zip(actions, actions):
             if any(r.status == "disposed" for r in records):
                 raise UserError("Disposed assets are immutable and cannot be modified.")
             if "status" in values and not allow_status:
                 raise UserError("Asset status can only be changed via workflow transitions.")
+            if any(k in values for k in disposal_keys) and not allow_disposal_meta:
+                raise UserError("Disposal metadata can only be recorded via the disposal workflow.")
             v = values.copy()
             if "serial_number" in v:
                 v["serial_number"] = _normalize_optional_code(v["serial_number"])
+            if not skip_audit:
+                changed_keys = [k for k in v if k in _AUDITABLE_ASSET_FIELDS]
+                if changed_keys:
+                    for rec in records:
+                        before = {k: _safe_audit_value(getattr(rec, k, None)) for k in changed_keys}
+                        change_snapshots.append((rec, before, {k: _safe_audit_value(v[k]) for k in changed_keys}))
             new_args.extend([records, v])
-        return super().write(*new_args)
+        super().write(*new_args)
+        if not skip_audit and change_snapshots:
+            for rec, before, after in change_snapshots:
+                diff = {
+                    k: {"before": before[k], "after": after[k]}
+                    for k in after
+                    if before[k] != after[k]
+                }
+                if diff:
+                    _emit_asset_audit(
+                        company_id=rec.company.id,
+                        asset_id=rec.id,
+                        event_type="asset_updated",
+                        detail={"changes": diff},
+                    )
 
     @classmethod
     def delete(cls, records):
@@ -263,172 +361,46 @@ class Asset(Workflow, ModelSQL, ModelView):
     @ModelView.button
     @Workflow.transition("active")
     def activate(cls, assets):
-        pass
+        for asset in assets:
+            _emit_asset_audit(
+                company_id=asset.company.id,
+                asset_id=asset.id,
+                event_type="asset_activated",
+                detail={"asset_code": asset.asset_code, "to_status": "active"},
+            )
 
     @classmethod
     @ModelView.button
     @Workflow.transition("retired")
     def retire(cls, assets):
-        pass
+        for asset in assets:
+            _emit_asset_audit(
+                company_id=asset.company.id,
+                asset_id=asset.id,
+                event_type="asset_retired",
+                detail={"asset_code": asset.asset_code, "to_status": "retired"},
+            )
 
     @classmethod
     @ModelView.button
     @Workflow.transition("disposed")
     def dispose(cls, assets):
-        pass
-
-
-class AssetInspection(ModelSQL, ModelView):
-    """Company-scoped physical asset inspection log."""
-
-    __name__ = "inqilab.asset.inspection"
-
-    company = fields.Many2One("company.company", "Company", required=True)
-    asset = fields.Many2One(
-        "inqilab.asset",
-        "Asset",
-        required=True,
-        domain=[("company", "=", Eval("company", -1))],
-    )
-    inspection_date = fields.Date("Inspection Date", required=True)
-    inspector_name = fields.Char("Inspector Name", required=True)
-    condition_rating = fields.Selection(
-        [
-            ("good", "Good"),
-            ("fair", "Fair"),
-            ("poor", "Poor"),
-            ("damaged", "Damaged"),
-        ],
-        "Condition Rating",
-        required=True,
-    )
-    findings = fields.Text("Findings")
-    recommended_action = fields.Text("Recommended Action")
-    next_inspection_date = fields.Date("Next Inspection Date")
-    recorded_by_subject = fields.Char("Recorded By", readonly=True)
-
-    @staticmethod
-    def default_company():
-        return Transaction().context.get("company")
-
-    @staticmethod
-    def default_condition_rating():
-        return "good"
-
-    @classmethod
-    def validate(cls, records):
-        super().validate(records)
-        for rec in records:
-            if rec.asset and rec.asset.company != rec.company:
-                raise UserError("Inspection asset must belong to the same company.")
-            if rec.next_inspection_date and rec.next_inspection_date < rec.inspection_date:
-                raise UserError("Next inspection date cannot precede inspection date.")
-
-
-class AssetDisposal(Workflow, ModelSQL, ModelView):
-    """Asset disposal & write-off approval workflow (operational only; no GL/accounting)."""
-
-    __name__ = "inqilab.asset.disposal"
-    _transition_state = "state"
-
-    company = fields.Many2One("company.company", "Company", required=True)
-    reference = fields.Char("Reference", required=True, readonly=True)
-    asset = fields.Many2One(
-        "inqilab.asset",
-        "Asset",
-        required=True,
-        domain=[("company", "=", Eval("company", -1))],
-    )
-    disposal_type = fields.Selection(
-        [
-            ("disposal", "Disposal"),
-            ("write_off", "Write-off"),
-            ("scrapped", "Scrapped"),
-            ("donation", "Donation"),
-        ],
-        "Disposal Type",
-        required=True,
-    )
-    request_date = fields.Date("Request Date", required=True)
-    reason = fields.Text("Reason", required=True)
-    rejection_reason = fields.Text("Rejection Reason")
-    requested_by_subject = fields.Char("Requested By", readonly=True)
-    approved_by_subject = fields.Char("Approved By", readonly=True)
-    completed_at = fields.DateTime("Completed At", readonly=True)
-    state = fields.Selection(
-        [
-            ("requested", "Pending Approval"),
-            ("approved", "Approved"),
-            ("rejected", "Rejected"),
-            ("completed", "Completed"),
-        ],
-        "State",
-        required=True,
-        readonly=True,
-    )
-
-    @classmethod
-    def __setup__(cls):
-        super().__setup__()
-        cls._transitions |= {
-            ("requested", "approved"),
-            ("requested", "rejected"),
-            ("approved", "completed"),
-        }
-
-    @staticmethod
-    def default_state():
-        return "requested"
-
-    @staticmethod
-    def default_company():
-        return Transaction().context.get("company")
-
-    @classmethod
-    def validate(cls, records):
-        super().validate(records)
-        for rec in records:
-            if rec.asset and rec.asset.company != rec.company:
-                raise UserError("Disposal asset must belong to the same company.")
-            if rec.state == "requested" and rec.asset and rec.asset.status == "disposed":
-                raise UserError("Asset is already disposed.")
-
-    @classmethod
-    def create(cls, vlist):
-        pool = Pool()
-        Sequence = pool.get("ir.sequence.strict")
-        ModelData = pool.get("ir.model.data")
-        seq_id = ModelData.get_id("inqilab_asset", "seq_disposal")
-        prepared = []
-        for vals in vlist:
-            v = vals.copy()
-            v["state"] = "requested"
-            if "company" not in v or v["company"] is None:
-                v["company"] = Transaction().context.get("company")
-            if not v.get("reference"):
-                with Transaction().set_context(company=v["company"]):
-                    v["reference"] = Sequence(seq_id).get()
-            prepared.append(v)
-        return super().create(prepared)
-
-    @classmethod
-    @ModelView.button
-    @Workflow.transition("approved")
-    def approve(cls, records):
-        pass
-
-    @classmethod
-    @ModelView.button
-    @Workflow.transition("rejected")
-    def reject(cls, records):
-        pass
-
-    @classmethod
-    @ModelView.button
-    @Workflow.transition("completed")
-    def complete(cls, records):
-        AssetModel = Pool().get("inqilab.asset")
-        for rec in records:
-            if rec.asset.status != "disposed":
-                with Transaction().set_context(_allow_status_transition=True):
-                    AssetModel.dispose([rec.asset])
+        for asset in assets:
+            detail = {
+                "asset_code": asset.asset_code,
+                "to_status": "disposed",
+            }
+            if asset.disposal_method:
+                detail["disposal_method"] = asset.disposal_method
+            if asset.disposal_reason:
+                detail["disposal_reason"] = asset.disposal_reason
+            if asset.disposal_date:
+                detail["disposal_date"] = asset.disposal_date.isoformat()
+            if asset.disposed_by:
+                detail["disposed_by"] = asset.disposed_by
+            _emit_asset_audit(
+                company_id=asset.company.id,
+                asset_id=asset.id,
+                event_type="asset_disposed",
+                detail=detail,
+            )

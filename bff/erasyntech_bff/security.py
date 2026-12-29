@@ -56,6 +56,16 @@ class Permission(str, Enum):
     ACCOUNTING_WRITE = "accounting:write"
     INVENTORY_READ = "inventory:read"
     INVENTORY_WRITE = "inventory:write"
+    INVENTORY_WAREHOUSE_WRITE = "inventory:warehouse:write"
+    INVENTORY_ADJUST_APPROVE = "inventory:adjust:approve"
+    INVENTORY_TRANSFER_APPROVE = "inventory:transfer:approve"
+    INVENTORY_AUDIT_READ = "inventory:audit:read"
+    SUPPLIER_READ = "supplier:read"
+    SUPPLIER_WRITE = "supplier:write"
+    PROCUREMENT_READ = "procurement:read"
+    PROCUREMENT_WRITE = "procurement:write"
+    PROCUREMENT_APPROVE = "procurement:approve"
+    REPORT_SCHEDULE_MANAGE = "report:schedule:manage"
     ASSET_READ = "asset:read"
     ASSET_WRITE = "asset:write"
     ASSET_ASSIGN_REQUEST = "asset:assign:request"
@@ -71,9 +81,6 @@ class Permission(str, Enum):
     ASSET_INSPECT = "asset:inspect"
     ASSET_DISPOSE_REQUEST = "asset:dispose:request"
     ASSET_DISPOSE_APPROVE = "asset:dispose:approve"
-    PROCUREMENT_READ = "procurement:read"
-    PROCUREMENT_WRITE = "procurement:write"
-    PROCUREMENT_APPROVE = "procurement:approve"
     STOCK_ADJUST_REQUEST = "stock:adjust:request"
     STOCK_ADJUST_APPROVE = "stock:adjust:approve"
     ACTIVITY_LOG_READ = "activity_log:read"
@@ -139,7 +146,10 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
         {
             Permission.ASSET_READ,
             Permission.INVENTORY_READ,
+            Permission.PRODUCT_READ,
             Permission.ASSET_ATTACH_READ,
+            Permission.SUPPLIER_READ,
+            Permission.PROCUREMENT_READ,
         }
     ),
     "inqilab_manager": frozenset(
@@ -150,6 +160,16 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.PRODUCT_CONSUMABLE_CREATE,
             Permission.INVENTORY_READ,
             Permission.INVENTORY_WRITE,
+            Permission.INVENTORY_WAREHOUSE_WRITE,
+            Permission.INVENTORY_ADJUST_APPROVE,
+            Permission.INVENTORY_TRANSFER_APPROVE,
+            Permission.INVENTORY_AUDIT_READ,
+            Permission.SUPPLIER_READ,
+            Permission.SUPPLIER_WRITE,
+            Permission.PROCUREMENT_READ,
+            Permission.PROCUREMENT_WRITE,
+            Permission.PROCUREMENT_APPROVE,
+            Permission.REPORT_SCHEDULE_MANAGE,
             Permission.ASSET_READ,
             Permission.ASSET_WRITE,
             Permission.ASSET_ASSIGN_REQUEST,
@@ -165,9 +185,6 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.ASSET_INSPECT,
             Permission.ASSET_DISPOSE_REQUEST,
             Permission.ASSET_DISPOSE_APPROVE,
-            Permission.PROCUREMENT_READ,
-            Permission.PROCUREMENT_WRITE,
-            Permission.PROCUREMENT_APPROVE,
             Permission.STOCK_ADJUST_REQUEST,
             Permission.STOCK_ADJUST_APPROVE,
             Permission.ACTIVITY_LOG_READ,

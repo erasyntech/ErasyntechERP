@@ -3,6 +3,7 @@ export interface BffUser {
   display_name: string;
   role: string;
   permissions: string[];
+  platform_permissions?: string[];
 }
 
 export interface BffContext {
@@ -339,8 +340,17 @@ export const bffApi = {
       bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${pageId}/submit-review`, {
         method: "POST",
       }),
+    deleteDraft: (pageId: string) =>
+      bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${encodeURIComponent(pageId)}`, {
+        method: "DELETE",
+      }),
     approvePage: (pageId: string, note = "") =>
       bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${pageId}/approve`, {
+        method: "POST",
+        body: JSON.stringify({ note }),
+      }),
+    rejectPage: (pageId: string, note: string) =>
+      bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${encodeURIComponent(pageId)}/reject`, {
         method: "POST",
         body: JSON.stringify({ note }),
       }),
@@ -389,11 +399,51 @@ export const bffApi = {
       bffFetch<PaginatedResponse<Record<string, unknown>>>(
         `/api/v1/inventory/locations?offset=${offset}&limit=${limit}`
       ),
+    createLocation: (payload: {
+      name: string;
+      type: "warehouse" | "storage" | "view";
+      code?: string | null;
+      parent_id?: number | null;
+    }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/inventory/locations", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    updateLocation: (
+      locationId: number,
+      payload: { name?: string | null; code?: string | null; active?: boolean | null }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/locations/${locationId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }),
+    getOnHand: (params: { product_id?: number; location_id?: number; offset?: number; limit?: number } = {}) => {
+      const qs = new URLSearchParams();
+      if (params.product_id) qs.set("product_id", String(params.product_id));
+      if (params.location_id) qs.set("location_id", String(params.location_id));
+      qs.set("offset", String(params.offset ?? 0));
+      qs.set("limit", String(params.limit ?? 50));
+      return bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/inventory/on-hand?${qs.toString()}`
+      );
+    },
     listMoves: (offset = 0, limit = 50) =>
       bffFetch<PaginatedResponse<Record<string, unknown>>>(
         `/api/v1/inventory/moves?offset=${offset}&limit=${limit}`
       ),
-    createInventoryCount: (payload: { location_id: number; lines: Array<{ product_id: number; quantity: number }> }) =>
+    listCounts: (params: { state?: string; location_id?: number; offset?: number; limit?: number } = {}) => {
+      const qs = new URLSearchParams();
+      if (params.state) qs.set("state", params.state);
+      if (params.location_id) qs.set("location_id", String(params.location_id));
+      qs.set("offset", String(params.offset ?? 0));
+      qs.set("limit", String(params.limit ?? 50));
+      return bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/inventory/counts?${qs.toString()}`
+      );
+    },
+    getCount: (inventoryId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/counts/${inventoryId}`),
+    createInventoryCount: (payload: { location_id: number; lines: Array<{ product_id: number; quantity: number }>; inventory_date?: string | null }) =>
       bffFetch<Record<string, unknown>>("/api/v1/inventory/counts", {
         method: "POST",
         body: JSON.stringify(payload),
@@ -402,14 +452,154 @@ export const bffApi = {
       bffFetch<Record<string, unknown>>(`/api/v1/inventory/counts/${inventoryId}/confirm`, {
         method: "POST",
       }),
+    listShipments: (params: { kind?: "in" | "out" | "internal"; state?: string; offset?: number; limit?: number } = {}) => {
+      const qs = new URLSearchParams();
+      if (params.kind) qs.set("kind", params.kind);
+      if (params.state) qs.set("state", params.state);
+      qs.set("offset", String(params.offset ?? 0));
+      qs.set("limit", String(params.limit ?? 50));
+      return bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/inventory/shipments?${qs.toString()}`
+      );
+    },
+    getShipment: (kind: "in" | "out" | "internal", shipmentId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/shipments/${kind}/${shipmentId}`),
     createShipment: (payload: {
       kind: "in" | "out" | "internal";
-      from_location_id: number;
-      to_location_id: number;
-      moves: Array<{ product_id: number; quantity: number }>;
+      lines: Array<{ product_id: number; quantity: number; unit_price?: string }>;
+      supplier_id?: number | null;
+      customer_id?: number | null;
+      warehouse_id?: number | null;
+      from_location_id?: number | null;
+      to_location_id?: number | null;
+      planned_date?: string | null;
     }) =>
       bffFetch<Record<string, unknown>>("/api/v1/inventory/shipments", {
         method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    listReorderRules: (params: { active_only?: boolean; location_id?: number; offset?: number; limit?: number } = {}) => {
+      const qs = new URLSearchParams();
+      if (params.active_only) qs.set("active_only", "true");
+      if (params.location_id) qs.set("location_id", String(params.location_id));
+      qs.set("offset", String(params.offset ?? 0));
+      qs.set("limit", String(params.limit ?? 50));
+      return bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/inventory/reorder-rules?${qs.toString()}`
+      );
+    },
+    createReorderRule: (payload: {
+      product_id: number;
+      location_id: number;
+      min_qty: number;
+      reorder_qty: number;
+      target_qty: number;
+    }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/inventory/reorder-rules", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    updateReorderRule: (
+      ruleId: number,
+      payload: { min_qty?: number; reorder_qty?: number; target_qty?: number; active?: boolean }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/reorder-rules/${ruleId}`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }),
+    getLowStockAlerts: (locationId?: number) => {
+      const qs = locationId ? `?location_id=${locationId}` : "";
+      return bffFetch<{
+        items: Array<Record<string, unknown>>;
+        total: number;
+        low_stock_count: number;
+        reorder_required_count: number;
+      }>(`/api/v1/inventory/alerts/low-stock${qs}`);
+    },
+    listAdjustmentRequests: (params: { state?: string; offset?: number; limit?: number } = {}) => {
+      const qs = new URLSearchParams();
+      if (params.state) qs.set("state", params.state);
+      qs.set("offset", String(params.offset ?? 0));
+      qs.set("limit", String(params.limit ?? 50));
+      return bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/inventory/adjustments?${qs.toString()}`
+      );
+    },
+    createAdjustmentRequest: (payload: {
+      location_id: number;
+      product_id: number;
+      adjustment_qty: number;
+      reason_code: "count_variance" | "damage" | "loss" | "expiry" | "correction" | "found" | "other";
+      notes?: string | null;
+    }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/inventory/adjustments", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    approveAdjustmentRequest: (requestId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/adjustments/${requestId}/approve`, {
+        method: "POST",
+      }),
+    rejectAdjustmentRequest: (requestId: number, reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/adjustments/${requestId}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason || null }),
+      }),
+    cancelAdjustmentRequest: (requestId: number, reason?: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/adjustments/${requestId}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ reason: reason || null }),
+      }),
+    listInventoryAudit: (params: { entity_type?: string; event_type?: string; offset?: number; limit?: number } = {}) => {
+      const qs = new URLSearchParams();
+      if (params.entity_type) qs.set("entity_type", params.entity_type);
+      if (params.event_type) qs.set("event_type", params.event_type);
+      qs.set("offset", String(params.offset ?? 0));
+      qs.set("limit", String(params.limit ?? 50));
+      return bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/inventory/audit?${qs.toString()}`
+      );
+    },
+    listSuppliers: (params: { search?: string; active?: boolean; offset?: number; limit?: number } = {}) => {
+      const qs = new URLSearchParams();
+      if (params.search) qs.set("search", params.search);
+      if (params.active !== undefined) qs.set("active", String(params.active));
+      qs.set("offset", String(params.offset ?? 0));
+      qs.set("limit", String(params.limit ?? 50));
+      return bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/inventory/suppliers?${qs.toString()}`
+      );
+    },
+    getSupplier: (supplierId: number) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/suppliers/${supplierId}`),
+    createSupplier: (payload: {
+      supplier_code: string;
+      name: string;
+      party_id?: number | null;
+      contact_person?: string | null;
+      phone?: string | null;
+      email?: string | null;
+      address?: string | null;
+      notes?: string | null;
+    }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/inventory/suppliers", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    updateSupplier: (
+      supplierId: number,
+      payload: {
+        name?: string | null;
+        contact_person?: string | null;
+        phone?: string | null;
+        email?: string | null;
+        address?: string | null;
+        notes?: string | null;
+        active?: boolean | null;
+      }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/inventory/suppliers/${supplierId}`, {
+        method: "PATCH",
         body: JSON.stringify(payload),
       }),
     listCategories: (offset = 0, limit = 100) =>
@@ -449,6 +639,50 @@ export const bffApi = {
       bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/transitions/${action}`, {
         method: "POST",
       }),
+    updateAssetWarranty: (
+      assetId: number,
+      payload: {
+        warranty_start_date?: string | null;
+        warranty_end_date?: string | null;
+        warranty_provider?: string | null;
+        warranty_reference?: string | null;
+        warranty_notes?: string | null;
+      }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/warranty`, {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }),
+    disposeAsset: (
+      assetId: number,
+      payload: {
+        disposal_reason: string;
+        disposal_method: "scrap" | "donation" | "sale" | "lost" | "write_off" | "other";
+        disposal_notes?: string | null;
+        disposal_date?: string | null;
+      }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/assets/${assetId}/dispose`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    assetQrUrl: (assetId: number, format: "svg" | "json" = "svg") =>
+      buildBffUrl(`/api/v1/assets/${assetId}/qr?format=${format}`),
+    exportQrLabelsPdf: async (assetIds: number[]): Promise<Blob> => {
+      const headers = new Headers({ "Content-Type": "application/json" });
+      if (cachedCsrfToken) headers.set("X-CSRF-Token", cachedCsrfToken);
+      const res = await fetch(buildBffUrl("/api/v1/assets/qr-labels/pdf"), {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({ asset_ids: assetIds }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(text || `QR label PDF export failed (${res.status})`);
+      }
+      return res.blob();
+    },
     listEmployees: (offset = 0, limit = 100) =>
       bffFetch<PaginatedResponse<Record<string, unknown>>>(
         `/api/v1/assets/employees?offset=${offset}&limit=${limit}`
@@ -547,7 +781,7 @@ export const bffApi = {
       });
       return bffFetch<Record<string, unknown>>(`/api/v1/assets/reports/${reportKey}?${qs.toString()}`);
     },
-    exportReportUrl: (reportKey: string, format: "csv" | "xlsx", params: Record<string, string | number | undefined> = {}) => {
+    exportReportUrl: (reportKey: string, format: "csv" | "xlsx" | "pdf", params: Record<string, string | number | undefined> = {}) => {
       const qs = new URLSearchParams({ format });
       Object.entries(params).forEach(([k, v]) => {
         if (v !== undefined && v !== "") qs.set(k, String(v));

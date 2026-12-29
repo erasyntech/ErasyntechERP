@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from decimal import Decimal
 
 from trytond.exceptions import UserError
@@ -46,6 +47,35 @@ def _asset_has_blocking_maintenance(asset_id: int) -> bool:
             [("asset", "=", asset_id), ("state", "in", list(BLOCKING_MAINTENANCE_STATES))],
             limit=1,
         )
+    )
+
+
+def _record_maintenance_audit(rec, event_type: str, detail: str | None = None) -> None:
+    tx = Transaction()
+    if tx.context.get("_skip_asset_audit"):
+        return
+    Audit = Pool().get("inqilab.asset.audit")
+    actor_uid = tx.user if tx.user and tx.user > 0 else None
+    actor_subject = (
+        getattr(rec, "executed_by_subject", None)
+        or getattr(rec, "approved_by_subject", None)
+        or getattr(rec, "requested_by_subject", None)
+        or tx.context.get("_audit_actor_subject")
+        or (f"tryton-uid:{tx.user}" if tx.user else "system")
+    )
+    Audit.create(
+        [
+            {
+                "company": rec.company.id,
+                "asset": rec.asset.id,
+                "maintenance": rec.id,
+                "event_type": event_type,
+                "actor_user": actor_uid,
+                "actor_subject": str(actor_subject),
+                "detail": detail,
+                "occurred_at": datetime.now(timezone.utc).replace(tzinfo=None),
+            }
+        ]
     )
 
 
@@ -188,7 +218,14 @@ class AssetMaintenance(Workflow, ModelSQL, ModelView):
             if "technician_name" in v and v["technician_name"] is not None:
                 v["technician_name"] = v["technician_name"].strip()
             prepared.append(v)
-        return super().create(prepared)
+        records = super().create(prepared)
+        for rec in records:
+            _record_maintenance_audit(
+                rec,
+                "maintenance_created",
+                detail=f"type={rec.maintenance_type};state={rec.state}",
+            )
+        return records
 
     @classmethod
     def write(cls, *args):
@@ -218,12 +255,22 @@ class AssetMaintenance(Workflow, ModelSQL, ModelView):
                 raise UserError(
                     f"Asset '{asset.asset_code}' in status '{asset.status}' cannot undergo maintenance."
                 )
+            _record_maintenance_audit(
+                rec,
+                "maintenance_approved",
+                detail=f"type={rec.maintenance_type}",
+            )
 
     @classmethod
     @ModelView.button
     @Workflow.transition("rejected")
     def reject(cls, records):
-        pass
+        for rec in records:
+            _record_maintenance_audit(
+                rec,
+                "maintenance_rejected",
+                detail=f"type={rec.maintenance_type}",
+            )
 
     @classmethod
     @ModelView.button
@@ -238,6 +285,11 @@ class AssetMaintenance(Workflow, ModelSQL, ModelView):
                 raise UserError(
                     f"Asset '{asset.asset_code}' in status '{asset.status}' cannot start maintenance."
                 )
+            _record_maintenance_audit(
+                rec,
+                "maintenance_started",
+                detail=f"type={rec.maintenance_type}",
+            )
 
     @classmethod
     @ModelView.button
@@ -248,9 +300,19 @@ class AssetMaintenance(Workflow, ModelSQL, ModelView):
                 raise UserError("Actual completion date is required when completing maintenance.")
             if rec.actual_completion_date < rec.start_date:
                 raise UserError("Actual completion date cannot be earlier than start date.")
+            _record_maintenance_audit(
+                rec,
+                "maintenance_completed",
+                detail=f"type={rec.maintenance_type};actual_completion_date={rec.actual_completion_date}",
+            )
 
     @classmethod
     @ModelView.button
     @Workflow.transition("cancelled")
     def cancel(cls, records):
-        pass
+        for rec in records:
+            _record_maintenance_audit(
+                rec,
+                "maintenance_cancelled",
+                detail=f"type={rec.maintenance_type}",
+            )
