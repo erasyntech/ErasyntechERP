@@ -78,8 +78,38 @@ export function ContactEnquiriesPanel() {
   }, [offset, statusFilter]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let cancelled = false;
+    const params = new URLSearchParams({
+      offset: String(offset),
+      limit: String(PAGE_SIZE),
+    });
+    if (statusFilter) params.set("status", statusFilter);
+    void (async () => {
+      try {
+        const data = await bffFetch<{ items: ContactEnquiryItem[]; total: number }>(
+          `/api/v1/admin/contact-enquiries?${params.toString()}`
+        );
+        if (cancelled) return;
+        setItems(data.items ?? []);
+        setTotal(data.total ?? 0);
+        setError(null);
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof BffApiError && err.status === 403) {
+          setError("403 Forbidden: Super Admin access is required to view contact enquiries.");
+        } else if (err instanceof BffApiError && err.status === 401) {
+          setError("Authentication required. Please sign in again.");
+        } else {
+          setError("Unable to load contact enquiries right now.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [offset, statusFilter]);
 
   const handleStatusUpdate = async (id: string, nextStatus: ContactEnquiryStatus) => {
     setUpdatingId(id);

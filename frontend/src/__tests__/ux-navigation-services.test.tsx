@@ -104,8 +104,8 @@ describe("UX Simplification: Role-Based Navigation & Custom Services", () => {
       screen.getByRole("heading", { name: "Request a Solution" })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: /back to custom solutions/i })
-    ).toHaveAttribute("href", "/services");
+      screen.getByRole("link", { name: /^back$/i })
+    ).toHaveAttribute("href", "/portal/custom-services");
     req.unmount();
 
     const list = render(<MyRequestsPage />);
@@ -122,13 +122,13 @@ describe("UX Simplification: Role-Based Navigation & Custom Services", () => {
 
     const prog = render(<InProgressSolutionsPage />);
     expect(
-      screen.getByRole("heading", { name: "In Progress" })
+      screen.getByRole("heading", { name: "Service Progress" })
     ).toBeInTheDocument();
     prog.unmount();
 
     render(<CompletedSolutionsPage />);
     expect(
-      screen.getByRole("heading", { name: "Completed" })
+      screen.getByRole("heading", { name: "Completed Services" })
     ).toBeInTheDocument();
   });
 });
