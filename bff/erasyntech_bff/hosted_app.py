@@ -331,15 +331,6 @@ def create_hosted_bff_app():
         cors_origins=cors_origins,
         cms_control_dsn=control_dsn,
     )
-    if (environment or "").strip().lower() in ("production", "prod"):
-        from .control_db_identity_diagnostic import create_control_db_identity_router
-
-        app.include_router(
-            create_control_db_identity_router(
-                session_store=session_store,
-                control_plane=control_plane,
-            )
-        )
     return app
 
 
