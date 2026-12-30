@@ -12,6 +12,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/erp",
 }));
 
+vi.mock("@/lib/preview-warmup", () => ({
+  warmUpPreviewBff: vi.fn().mockResolvedValue(undefined),
+}));
+
 describe("Stage D: MFA Flow, Tenant Switching & Entitlements", () => {
   it("transitions LoginForm to MFA verification when BFF requires MFA", async () => {
     const fetchMock = vi
