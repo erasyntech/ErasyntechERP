@@ -6,9 +6,10 @@ name = "erasyntech-erp-frontend"
 compatibility_date = "2026-12-01"
 pages_build_output_dir = "frontend/out"
 
-# Build command — uses the existing static export script
-# This produces the static site in frontend/out/
-pages_build_command = "cd frontend && pnpm build:static"
+# Build command (configure in Cloudflare Dashboard; not a top-level Wrangler field):
+#   Root directory: frontend
+#   Build command: npm run build:static (or pnpm build:static)
+#   Build output directory: out (resolves to frontend/out from repo root)
 
 # No Workers bindings — this is a static Pages site, not a Worker
 # [vars] section intentionally omitted; all config via environment variables in Dashboard
