@@ -564,5 +564,160 @@
             <field name="perm_read" eval="True"/>
         </record>
 
+        <!-- Company-scoped ir.rule isolation for all 11 top-level Phase 3B-3E models -->
+        <record model="ir.rule.group" id="rule_group_stock_reorder_rule_company">
+            <field name="name">Stock Reorder Rule in Companies</field>
+            <field name="model">inqilab.stock.reorder_rule</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_stock_reorder_rule_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_stock_reorder_rule_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_stock_adjustment_request_company">
+            <field name="name">Stock Adjustment Request in Companies</field>
+            <field name="model">inqilab.stock.adjustment_request</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_stock_adjustment_request_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_stock_adjustment_request_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_inventory_audit_company">
+            <field name="name">Inventory Audit in Companies</field>
+            <field name="model">inqilab.inventory.audit</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_inventory_audit_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_inventory_audit_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_supplier_company">
+            <field name="name">Supplier in Companies</field>
+            <field name="model">inqilab.supplier</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_supplier_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_supplier_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_purchase_requisition_company">
+            <field name="name">Purchase Requisition in Companies</field>
+            <field name="model">inqilab.purchase.requisition</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_purchase_requisition_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_purchase_requisition_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_purchase_order_company">
+            <field name="name">Purchase Order in Companies</field>
+            <field name="model">inqilab.purchase.order</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_purchase_order_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_purchase_order_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_goods_received_note_company">
+            <field name="name">Goods Received Note in Companies</field>
+            <field name="model">inqilab.goods.received_note</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_goods_received_note_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_goods_received_note_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_purchase_return_company">
+            <field name="name">Purchase Return in Companies</field>
+            <field name="model">inqilab.purchase.return</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_purchase_return_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_purchase_return_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_stock_batch_company">
+            <field name="name">Stock Batch in Companies</field>
+            <field name="model">inqilab.stock.batch</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_stock_batch_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_stock_batch_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_stock_transfer_company">
+            <field name="name">Stock Transfer in Companies</field>
+            <field name="model">inqilab.stock.transfer</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_stock_transfer_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_stock_transfer_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_report_schedule_company">
+            <field name="name">Report Schedule in Companies</field>
+            <field name="model">inqilab.report.schedule</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_report_schedule_company">
+            <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_report_schedule_company"/>
+        </record>
+
     </data>
 </tryton>

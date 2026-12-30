@@ -71,6 +71,17 @@ TOP_LEVEL_COMPANY_MODELS = [
     "inqilab.asset.assignment",
     "inqilab.asset.transfer",
     "inqilab.asset.audit",
+    "inqilab.stock.reorder_rule",
+    "inqilab.stock.adjustment_request",
+    "inqilab.inventory.audit",
+    "inqilab.supplier",
+    "inqilab.purchase.requisition",
+    "inqilab.purchase.order",
+    "inqilab.goods.received_note",
+    "inqilab.purchase.return",
+    "inqilab.stock.batch",
+    "inqilab.stock.transfer",
+    "inqilab.report.schedule",
 ]
 
 
@@ -402,7 +413,7 @@ def test_tryton_model_access_and_company_ir_rules(env_ctx):
         with pytest.raises(AccessError):
             Sup.write([Sup(sup_id)], {"name": "Tampered"})
 
-    # 4. Cross-company Tryton user (Company 2) cannot see Company 1 asset category (company ir.rule)
+    # 4. Cross-company Tryton user (Company 2) cannot see Company 1 supplier or asset category
     with Transaction().start(db_name, 1, readonly=False, context={"company": ids["company"], "_companies": (ids["company"],)}):
         pool = Pool()
         (cat,) = pool.get("inqilab.asset.category").create([{
@@ -419,6 +430,7 @@ def test_tryton_model_access_and_company_ir_rules(env_ctx):
         context={"_check_access": True, "company": ids["company2"], "_companies": (ids["company2"],)},
     ):
         pool = Pool()
+        assert pool.get("inqilab.supplier").search([("id", "=", sup_id)]) == []
         assert pool.get("inqilab.asset.category").search([("id", "=", cat_id)]) == []
 
 
