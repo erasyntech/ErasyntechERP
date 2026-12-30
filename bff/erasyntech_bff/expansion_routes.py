@@ -240,6 +240,7 @@ class ScheduledReportUpdateReq(BaseModel):
 def _run_tryton(ctx: Any, fn: Callable[[Any], Any], *, readonly: bool = False) -> Any:
     """Execute a scoped Tryton Pool operation using the authenticated tenant DB & company."""
     from trytond.exceptions import UserError
+    from trytond.model.modelstorage import AccessError
     from trytond.pool import Pool
     from trytond.transaction import Transaction, _TransactionLockError, _TransactionLockRecordsError
 
@@ -257,6 +258,7 @@ def _run_tryton(ctx: Any, fn: Callable[[Any], Any], *, readonly: bool = False) -
         "inqilab_asset_disposal",
     }
     tx_context = {
+        "_check_access": True,
         "company": ctx.session.company_id,
         "_companies": (ctx.session.company_id,),
     }
@@ -283,6 +285,8 @@ def _run_tryton(ctx: Any, fn: Callable[[Any], Any], *, readonly: bool = False) -
             except _TransactionLockRecordsError:
                 if attempt == 4:
                     raise HTTPException(status_code=409, detail="Concurrent lock conflict; please retry") from None
+    except AccessError:
+        raise HTTPException(status_code=403, detail="Access denied by Tryton authorization") from None
     except UserError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except KeyError as exc:

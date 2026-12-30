@@ -30,7 +30,8 @@ def _migration_files(directory: Path) -> list[Path]:
 
 
 def _checksum(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    # Normalize CRLF -> LF so checksums match identically across Windows and Linux checkouts.
+    return hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
 
 
 def apply_migrations(

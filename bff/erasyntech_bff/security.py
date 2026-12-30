@@ -245,9 +245,6 @@ class SessionStoreProtocol(Protocol):
 
     def save(self, rec: SessionRecord) -> None: ...
 
-    def save(self, rec: SessionRecord) -> None:
-        self._sessions[rec.session_id] = rec
-
     def revoke(self, session_id: str | None) -> None: ...
 
     def revoke_subject(self, subject: str) -> int: ...

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import hashlib
+import hmac
 import json
 from typing import Any
 from uuid import uuid4
@@ -104,7 +105,7 @@ def create_cms_router(
         session: SessionRecord,
         csrf_header: str | None,
     ) -> None:
-        if not csrf_header or csrf_header != session.csrf_token:
+        if not csrf_header or not hmac.compare_digest(csrf_header, session.csrf_token):
             raise HTTPException(status_code=403, detail="CSRF token invalid or missing")
 
     def require_platform_access(perm: PlatformPermission, *, write: bool = False):

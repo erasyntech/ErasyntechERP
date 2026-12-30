@@ -470,8 +470,8 @@ def create_bff_app(
         CORSMiddleware,
         allow_origins=cors_origins or ["http://localhost:3000"],
         allow_credentials=True,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-Id"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type", "X-CSRF-Token", "X-Request-Id", "Idempotency-Key"],
     )
 
     @app.middleware("http")
@@ -3922,13 +3922,16 @@ def create_bff_app(
     class _ContactAuditSink:
         @staticmethod
         def record(**kwargs: Any) -> None:
+            detail = dict(kwargs.get("detail") or {})
+            if kwargs.get("company_id") is not None:
+                detail.setdefault("company_id", kwargs.get("company_id"))
             emit_audit_event(
-                event=str(kwargs.get("event_type", "contact_event")),
+                event_type=str(kwargs.get("event_type", "contact_event")),
                 outcome=str(kwargs.get("outcome", "success")),
+                correlation_id=str(kwargs.get("correlation_id") or uuid4()),
                 subject=str(kwargs.get("subject", "public")),
                 tenant_id=str(kwargs["tenant_id"]) if kwargs.get("tenant_id") else None,
-                company_id=kwargs.get("company_id"),
-                detail=kwargs.get("detail") or {},
+                detail=detail,
             )
 
     app.state.contact_repository = contact_repo
