@@ -2873,7 +2873,13 @@ def create_bff_app(
             ctx.session.company_id,
             asset_id,
         )
-        normalized_code = normalize_asset_code_for_qr(str(asset["asset_code"]))
+        try:
+            normalized_code = normalize_asset_code_for_qr(str(asset["asset_code"]))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Invalid asset code for QR generation: {exc}",
+            ) from exc
         if format == "json":
             return JSONResponse(
                 content={
