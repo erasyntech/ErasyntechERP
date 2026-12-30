@@ -8,11 +8,12 @@ super_admin authorization for administrative endpoints.
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import hmac
 import re
 from typing import Any, Literal, Protocol
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from pydantic import BaseModel, Field, field_validator
 
 from .security import SessionRecord
@@ -335,8 +336,11 @@ def build_contact_router(
     def update_contact_enquiry_status(
         enquiry_id: UUID,
         body: ContactStatusUpdateRequest,
+        csrf_header: str | None = Header(default=None, alias="X-CSRF-Token"),
         session: SessionRecord = Depends(_require_super_admin),
     ) -> dict[str, Any]:
+        if not csrf_header or not hmac.compare_digest(csrf_header, session.csrf_token):
+            raise HTTPException(status_code=403, detail="CSRF token invalid or missing")
         updated = repository.update_status(
             enquiry_id=str(enquiry_id),
             status=body.status,

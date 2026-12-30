@@ -85,7 +85,7 @@ def apply_cms_migrations(
         newly_applied: list[str] = []
         for path in migrations:
             version = path.stem
-            checksum = hashlib.sha256(path.read_bytes()).hexdigest()
+            checksum = hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
             if version in applied:
                 if applied[version] != checksum:
                     raise ControlDatabaseError(f"CMS migration '{version}' was modified after apply")

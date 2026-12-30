@@ -38,6 +38,8 @@ def test_sqlstate_42p01_undefined_table():
         "cause_type": None,
         "sqlstate": "42P01",
         "error_category": "undefined_table",
+        "missing_module": None,
+        "top_frame": None,
     }
     assert "secret" not in json.dumps(meta)
     assert "inqilab_supplier" not in json.dumps(meta)
@@ -72,6 +74,8 @@ def test_missing_sqlstate_maps_to_unclassified():
         "cause_type": None,
         "sqlstate": None,
         "error_category": "unclassified",
+        "missing_module": None,
+        "top_frame": None,
     }
 
 
@@ -172,13 +176,19 @@ def test_middleware_logs_sanitized_metadata_and_keeps_generic_500_and_correlatio
         assert event["event_type"] == "unhandled_exception"
         assert event["outcome"] == "error"
         assert event["correlation_id"] == "req-corr-12345"
-        assert event["detail"] == {
+        detail = dict(event["detail"])
+        top_frame = detail.pop("top_frame")
+        assert isinstance(top_frame, str)
+        assert top_frame.startswith("test_sanitized_exception_logging.py:")
+        assert top_frame.endswith(":_boom")
+        assert detail == {
             "method": "GET",
             "path": "/api/v1/test-boom",
             "exception_type": "RuntimeError",
             "cause_type": "_FakeDbError",
             "sqlstate": "42P01",
             "error_category": "undefined_table",
+            "missing_module": None,
         }
 
         raw_log = buf.getvalue()

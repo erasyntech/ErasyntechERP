@@ -156,3 +156,36 @@ create table if not exists cms_idempotency (
     created_at timestamptz not null default now(),
     primary key (actor_id, endpoint, idempotency_key)
 );
+
+-- Fail-closed RLS & privilege hardening for direct PostgREST / Data API roles.
+-- Control Plane BFF connects as table owner / privileged DB role.
+DO $$
+DECLARE
+    tbl text;
+    cms_tables text[] := ARRAY[
+        'cms_page',
+        'cms_content_revision',
+        'cms_media_asset',
+        'cms_content_translation',
+        'cms_navigation_menu',
+        'cms_slug_redirect',
+        'cms_publishing_workflow',
+        'cms_emergency_unpublish_blocklist',
+        'cms_scheduled_job',
+        'cms_preview_token',
+        'cms_audit_event',
+        'cms_idempotency'
+    ];
+BEGIN
+    FOREACH tbl IN ARRAY cms_tables LOOP
+        EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', tbl);
+        EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC', tbl);
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+            EXECUTE format('REVOKE ALL ON TABLE public.%I FROM anon', tbl);
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+            EXECUTE format('REVOKE ALL ON TABLE public.%I FROM authenticated', tbl);
+        END IF;
+    END LOOP;
+END
+$$;

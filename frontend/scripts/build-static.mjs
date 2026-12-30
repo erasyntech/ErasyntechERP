@@ -56,6 +56,8 @@ try {
     "src/app/layout.tsx",
     "src/app/globals.css",
     "src/app/page.tsx",
+    "src/app/sitemap.ts",
+    "src/app/robots.ts",
     "src/app/(public)/layout.tsx",
     "src/app/(public)/marketplace/layout.tsx",
     "src/app/(public)/marketplace/page.tsx",

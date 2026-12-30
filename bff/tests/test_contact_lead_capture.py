@@ -152,13 +152,50 @@ def test_admin_requires_super_admin_and_supports_filter_and_status_update() -> N
     assert listing.status_code == 200
     assert listing.json()["total"] == 1
 
-    # Invalid status rejected
-    assert client.patch(f"/api/v1/admin/contact-enquiries/{created['id']}", json={"status": "invalid"}).status_code == 422
+    # Missing or invalid CSRF token rejected
+    assert client.patch(f"/api/v1/admin/contact-enquiries/{created['id']}", json={"status": "in_review"}).status_code == 403
+    assert client.patch(
+        f"/api/v1/admin/contact-enquiries/{created['id']}",
+        json={"status": "in_review"},
+        headers={"X-CSRF-Token": "wrong-csrf"},
+    ).status_code == 403
 
-    # Valid status transition
-    upd = client.patch(f"/api/v1/admin/contact-enquiries/{created['id']}", json={"status": "in_review"})
+    # Invalid status rejected (with valid CSRF)
+    assert client.patch(
+        f"/api/v1/admin/contact-enquiries/{created['id']}",
+        json={"status": "invalid"},
+        headers={"X-CSRF-Token": "csrf-1"},
+    ).status_code == 422
+
+    # Valid status transition (with valid CSRF)
+    upd = client.patch(
+        f"/api/v1/admin/contact-enquiries/{created['id']}",
+        json={"status": "in_review"},
+        headers={"X-CSRF-Token": "csrf-1"},
+    )
     assert upd.status_code == 200
     assert upd.json()["status"] == "in_review"
     assert upd.json()["reviewed_by"] == "super_admin@erasyntech.test"
     assert len(audit.events) == 1
     assert audit.events[0]["event_type"] == "contact_enquiry_status_updated"
+
+
+def test_real_app_contact_audit_sink_does_not_crash() -> None:
+    """Regression test: create_bff_app's _ContactAuditSink must match emit_audit_event signature."""
+    from unittest.mock import MagicMock
+    from erasyntech_bff.app import create_bff_app
+
+    app = create_bff_app(control_plane=MagicMock(), tryton=MagicMock(), environment="development")
+    client = TestClient(app, raise_server_exceptions=False)
+    res = client.post(
+        "/api/v1/public/contact",
+        json={
+            "name": "Audit Smoke",
+            "email": "smoke@example.com",
+            "company": "Smoke Co",
+            "subject": "Contact audit sink check",
+            "message": "Verify emit_audit_event accepts sink kwargs without TypeError",
+        },
+    )
+    assert res.status_code == 201
+    assert res.json()["accepted"] is True
