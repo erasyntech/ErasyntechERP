@@ -435,11 +435,28 @@ def extract_safe_exception_metadata(
     else:
         error_category = _SQLSTATE_CATEGORIES.get(sqlstate, "other_database_error")
 
+    missing_module: str | None = None
+    if isinstance(exc, ImportError):
+        raw_mod = getattr(exc, "name", None)
+        if isinstance(raw_mod, str) and re.fullmatch(r"[A-Za-z0-9_.]{1,128}", raw_mod):
+            missing_module = raw_mod
+
+    top_frame: str | None = None
+    tb = exc.__traceback__
+    if tb is not None:
+        while tb.tb_next is not None:
+            tb = tb.tb_next
+        import os as _os
+        fname = _os.path.basename(tb.tb_frame.f_code.co_filename)
+        top_frame = f"{fname}:{tb.tb_lineno}:{tb.tb_frame.f_code.co_name}"
+
     return {
         "exception_type": exception_type,
         "cause_type": cause_type,
         "sqlstate": sqlstate,
         "error_category": error_category,
+        "missing_module": missing_module,
+        "top_frame": top_frame,
     }
 
 
