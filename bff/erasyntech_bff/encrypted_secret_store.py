@@ -137,6 +137,18 @@ class EncryptedPostgresSecretStore:
             raise SecretStoreError("Encrypted secret authentication or decryption failed") from None
         return plaintext.decode("utf-8")
 
+    def self_test(self) -> None:
+        """Verify active MFA master key encrypt/decrypt round-trip without touching PostgreSQL."""
+        test_id = f"self-test-{secrets.token_hex(16)}"
+        plaintext = secrets.token_urlsafe(32)
+        try:
+            key_version, nonce, ciphertext = self._encrypt(test_id, plaintext)
+            recovered = self._decrypt(test_id, key_version, nonce, ciphertext)
+        except Exception:
+            raise SecretStoreError("MFA master key crypto self-test failed") from None
+        if not isinstance(recovered, str) or not secrets.compare_digest(recovered, plaintext):
+            raise SecretStoreError("MFA master key crypto self-test failed")
+
     def create(self, secret_value: str) -> str:
         secret_id = uuid4().hex
         key_version, nonce, ciphertext = self._encrypt(secret_id, secret_value)

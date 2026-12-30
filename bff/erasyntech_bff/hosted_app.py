@@ -312,6 +312,7 @@ def create_hosted_bff_app():
             pool=pool, namespace="mfa", max_requests=8, window_seconds=60
         )
         secret_store = EncryptedPostgresSecretStore.from_env(pool=pool, environ=env)
+        secret_store.self_test()
         mfa_service = MfaService(
             secret_store=secret_store,
             record_store=PostgresMfaRecordStore(pool=pool),
