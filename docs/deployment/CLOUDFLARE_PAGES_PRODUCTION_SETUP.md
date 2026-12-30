@@ -11,8 +11,8 @@ In Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** →
 - **Project name:** e.g. `erasyntech-erp-production` (must be distinct from `erasyntech-public-preview`)
 - **Production branch:** `main`
 - **Root directory:** `frontend`
-- **Build command:** `npm run build`
-- **Build output directory:** `out`
+- **Build command:** `npm run build:static` *(or `pnpm build:static` — required so `NEXT_STATIC_EXPORT=true` emits `frontend/out/`; plain `npm run build` emits `.next/` only)*
+- **Build output directory:** `out` *(relative to `frontend/`, matching `pages_build_output_dir = "frontend/out"` in root `wrangler.toml`)*
 
 > Do **not** deploy until the environment variables below are configured and PR review is complete.
 > Do **not** attach a custom domain or change DNS yet.
