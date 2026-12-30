@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { onRequest, resolveApprovedPreviewOrigin } from "../../functions/api/v1/[[path]]";
+import {
+  onRequest,
+  resolveApprovedBffOrigin,
+  resolveApprovedPreviewOrigin,
+  resolveApprovedProductionOrigin,
+} from "../../functions/api/v1/[[path]]";
 
 const ALLOWED_HOST = "erasyntech-bff-preview.onrender.com";
 const VALID_ENV = {
@@ -105,5 +110,119 @@ describe("preview api proxy [[path]].ts", () => {
     });
     expect(resp.status).toBe(403);
     expect(await resp.json()).toEqual({ detail: "Forbidden" });
+  });
+
+  it("rejects Production BFF origin in Preview mode", async () => {
+    const env = {
+      PREVIEW_BFF_ORIGIN: "https://erasyntech-bff.onrender.com",
+      PREVIEW_BFF_ALLOWED_HOST: "erasyntech-bff.onrender.com",
+    };
+    // Preview mode must NOT allow Production host even if both vars match unless explicitly
+    // configured via BFF_ENVIRONMENT=production.
+    expect(resolveApprovedBffOrigin(env).mode).toBe("preview");
+    expect(
+      resolveApprovedProductionOrigin({
+        PREVIEW_BFF_ORIGIN: "https://erasyntech-bff.onrender.com",
+        PREVIEW_BFF_ALLOWED_HOST: "erasyntech-bff.onrender.com",
+      })
+    ).toBeNull();
+  });
+});
+
+describe("production api proxy [[path]].ts", () => {
+  const PROD_HOST = "erasyntech-bff.onrender.com";
+  const VALID_PROD_ENV = {
+    BFF_ENVIRONMENT: "production",
+    PROD_BFF_ORIGIN: `https://${PROD_HOST}`,
+    PROD_BFF_ALLOWED_HOST: PROD_HOST,
+  };
+
+  it("accepts only the approved Production BFF host over HTTPS with exact match", () => {
+    expect(resolveApprovedProductionOrigin(VALID_PROD_ENV)).toBe(`https://${PROD_HOST}`);
+    expect(resolveApprovedBffOrigin(VALID_PROD_ENV)).toEqual({
+      mode: "production",
+      origin: `https://${PROD_HOST}`,
+    });
+  });
+
+  it("rejects Preview BFF, invalid hosts, and malformed origins with 503", async () => {
+    for (const env of [
+      { BFF_ENVIRONMENT: "production" },
+      {
+        BFF_ENVIRONMENT: "production",
+        PROD_BFF_ORIGIN: "https://erasyntech-bff-preview.onrender.com",
+        PROD_BFF_ALLOWED_HOST: "erasyntech-bff-preview.onrender.com",
+      },
+      {
+        BFF_ENVIRONMENT: "production",
+        PROD_BFF_ORIGIN: "https://other.onrender.com",
+        PROD_BFF_ALLOWED_HOST: "other.onrender.com",
+      },
+      {
+        BFF_ENVIRONMENT: "production",
+        PROD_BFF_ORIGIN: `http://${PROD_HOST}`,
+        PROD_BFF_ALLOWED_HOST: PROD_HOST,
+      },
+      {
+        BFF_ENVIRONMENT: "production",
+        PROD_BFF_ORIGIN: `https://user:pass@${PROD_HOST}`,
+        PROD_BFF_ALLOWED_HOST: PROD_HOST,
+      },
+      {
+        BFF_ENVIRONMENT: "production",
+        PROD_BFF_ORIGIN: `https://${PROD_HOST}/api`,
+        PROD_BFF_ALLOWED_HOST: PROD_HOST,
+      },
+      {
+        BFF_ENVIRONMENT: "production",
+        PROD_BFF_ORIGIN: `https://${PROD_HOST}?x=1`,
+        PROD_BFF_ALLOWED_HOST: PROD_HOST,
+      },
+      {
+        BFF_ENVIRONMENT: "production",
+        PROD_BFF_ORIGIN: `https://${PROD_HOST}:8443`,
+        PROD_BFF_ALLOWED_HOST: PROD_HOST,
+      },
+      {
+        BFF_ENVIRONMENT: "production",
+        PROD_BFF_ORIGIN: "not-a-url",
+        PROD_BFF_ALLOWED_HOST: PROD_HOST,
+      },
+      {
+        BFF_ENVIRONMENT: "production",
+        PREVIEW_BFF_ORIGIN: "https://erasyntech-bff-preview.onrender.com",
+        PREVIEW_BFF_ALLOWED_HOST: "erasyntech-bff-preview.onrender.com",
+      },
+    ]) {
+      expect(resolveApprovedProductionOrigin(env)).toBeNull();
+      const resp = await onRequest({
+        request: new Request("https://erasyntech-prod.pages.dev/api/v1/health"),
+        env,
+        params: { path: ["health"] },
+      });
+      expect(resp.status).toBe(503);
+      expect(await resp.json()).toEqual({
+        detail: "Production API proxy is not configured with an approved Production BFF origin.",
+      });
+    }
+  });
+
+  it("forwards Production requests only to https://erasyntech-bff.onrender.com", async () => {
+    let capturedUrl = "";
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      capturedUrl = String(input);
+      return new Response(JSON.stringify({ status: "ok" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+
+    const resp = await onRequest({
+      request: new Request("https://erasyntech-prod.pages.dev/api/v1/health"),
+      env: VALID_PROD_ENV,
+      params: { path: ["health"] },
+    });
+    expect(resp.status).toBe(200);
+    expect(capturedUrl).toBe(`https://${PROD_HOST}/api/v1/health`);
   });
 });
