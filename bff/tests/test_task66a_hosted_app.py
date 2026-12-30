@@ -325,3 +325,32 @@ def test_factory_wildcard_cors_rejected(fake_hosted, monkeypatch) -> None:
     monkeypatch.setenv("ALLOWED_ORIGINS", "*")
     with pytest.raises(HostedConfigError, match="explicit origins"):
         create_hosted_bff_app()
+
+
+def test_factory_production_invokes_mfa_crypto_self_test(fake_hosted, monkeypatch) -> None:
+    import base64
+    import secrets
+
+    called = {"count": 0}
+
+    def _spy_self_test(self) -> None:
+        called["count"] += 1
+
+    monkeypatch.setenv("ERASYNTECH_ENV", "production")
+    monkeypatch.setenv("ERASYNTECH_SECRET_BACKEND", "environment")
+    monkeypatch.setenv(
+        "ERASYNTECH_MFA_MASTER_KEY",
+        base64.b64encode(secrets.token_bytes(32)).decode("ascii"),
+    )
+    monkeypatch.setenv("ERASYNTECH_MFA_KEY_VERSION", "v1")
+    monkeypatch.setattr(hosted_app.EncryptedPostgresSecretStore, "self_test", _spy_self_test)
+    monkeypatch.setattr(_FakeControlPlane, "_pool", object(), raising=False)
+    monkeypatch.setattr(hosted_app, "PostgresSessionStore", lambda **kwargs: object())
+    monkeypatch.setattr(hosted_app, "PostgresRateLimiter", lambda **kwargs: object())
+    monkeypatch.setattr(hosted_app, "PostgresMfaRecordStore", lambda **kwargs: object())
+    monkeypatch.setattr(hosted_app, "PostgresSecurityAuditSink", lambda **kwargs: object())
+    monkeypatch.setattr(hosted_app, "set_audit_sink", lambda sink: None)
+
+    create_hosted_bff_app()
+    assert called["count"] == 1
+

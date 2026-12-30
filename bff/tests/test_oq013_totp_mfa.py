@@ -1565,3 +1565,43 @@ def test_encrypted_postgres_secret_store_encryption_rotation_and_failures() -> N
     pool.rows[sid] = (kv, nonce, ct[:-1] + bytes([ct[-1] ^ 0xFF]))
     with pytest.raises(SecretStoreError, match="authentication or decryption failed"):
         store_v2.retrieve(ref)
+
+
+def test_encrypted_secret_store_self_test_success_and_no_db_access() -> None:
+    import base64
+    import secrets
+    from erasyntech_bff.encrypted_secret_store import EncryptedPostgresSecretStore
+
+    class _NoTouchPool:
+        def connection(self):
+            raise AssertionError("self_test() must never touch PostgreSQL")
+
+    key_b64 = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+    store = EncryptedPostgresSecretStore.from_env(
+        pool=_NoTouchPool(),
+        environ={"ERASYNTECH_MFA_MASTER_KEY": key_b64, "ERASYNTECH_MFA_KEY_VERSION": "v1"},
+    )
+    assert store.self_test() is None
+
+
+def test_encrypted_secret_store_self_test_failure_sanitized(monkeypatch) -> None:
+    import base64
+    import secrets
+    from erasyntech_control.errors import SecretStoreError
+    from erasyntech_bff.encrypted_secret_store import EncryptedPostgresSecretStore
+
+    key_b64 = base64.b64encode(secrets.token_bytes(32)).decode("ascii")
+    store = EncryptedPostgresSecretStore.from_env(
+        pool=object(),
+        environ={"ERASYNTECH_MFA_MASTER_KEY": key_b64, "ERASYNTECH_MFA_KEY_VERSION": "v1"},
+    )
+
+    def _bad_decrypt(secret_id, key_version, nonce, ciphertext):
+        raise RuntimeError("sensitive-internal-detail")
+
+    monkeypatch.setattr(store, "_decrypt", _bad_decrypt)
+    with pytest.raises(SecretStoreError, match="MFA master key crypto self-test failed") as exc:
+        store.self_test()
+    assert exc.value.__cause__ is None
+    assert "sensitive-internal-detail" not in str(exc.value)
+
