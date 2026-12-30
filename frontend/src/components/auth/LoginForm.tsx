@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { KeyRound, ShieldCheck } from "lucide-react";
@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/Card";
 import { FormField, Input } from "@/components/ui/Input";
 import { bffApi, BffApiError } from "@/lib/bff-client";
+import { warmUpPreviewBff } from "@/lib/preview-warmup";
 
 type AuthStep =
   | "credentials"
@@ -74,6 +75,9 @@ function getPostLoginRedirectTarget(): string {
 
 export function LoginForm() {
   const router = useRouter();
+  useEffect(() => {
+    void warmUpPreviewBff();
+  }, []);
   const { login, refresh } = useAuth();
   const { t } = useLocale();
   const [step, setStep] = useState<AuthStep>("credentials");
