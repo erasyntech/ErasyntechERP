@@ -1,7 +1,12 @@
 interface Env {
+  BFF_ENVIRONMENT?: string;
   PREVIEW_BFF_ORIGIN?: string;
   PREVIEW_BFF_ALLOWED_HOST?: string;
+  PROD_BFF_ORIGIN?: string;
+  PROD_BFF_ALLOWED_HOST?: string;
 }
+
+const APPROVED_PRODUCTION_BFF_HOST = "erasyntech-bff.onrender.com";
 
 interface PagesContext {
   request: Request;
@@ -68,11 +73,55 @@ export function resolveApprovedPreviewOrigin(env: Env): string | null {
   return parsed.origin;
 }
 
+export function resolveApprovedProductionOrigin(env: Env): string | null {
+  const rawOrigin = (env.PROD_BFF_ORIGIN ?? "").trim();
+  const allowedHost = (env.PROD_BFF_ALLOWED_HOST ?? "").trim().toLowerCase();
+  if (!rawOrigin || !allowedHost) {
+    return null;
+  }
+  if (allowedHost !== APPROVED_PRODUCTION_BFF_HOST) {
+    return null;
+  }
+  if (allowedHost.includes("preview")) {
+    return null;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawOrigin);
+  } catch {
+    return null;
+  }
+
+  if (parsed.protocol !== "https:") return null;
+  if (parsed.username || parsed.password) return null;
+  if (parsed.pathname !== "/" || parsed.search || parsed.hash) return null;
+  if (parsed.port !== "") return null;
+  if (parsed.hostname.toLowerCase() !== allowedHost) return null;
+
+  return parsed.origin;
+}
+
+export function resolveApprovedBffOrigin(env: Env): {
+  mode: "production" | "preview";
+  origin: string | null;
+} {
+  const mode = (env.BFF_ENVIRONMENT ?? "").trim().toLowerCase();
+  if (mode === "production") {
+    return { mode: "production", origin: resolveApprovedProductionOrigin(env) };
+  }
+  return { mode: "preview", origin: resolveApprovedPreviewOrigin(env) };
+}
+
 export async function onRequest(context: PagesContext): Promise<Response> {
   const { request, env } = context;
-  const origin = resolveApprovedPreviewOrigin(env);
+  const { mode, origin } = resolveApprovedBffOrigin(env);
   if (!origin) {
-    return json503("Preview API proxy is not configured with an approved Preview BFF origin.");
+    return json503(
+      mode === "production"
+        ? "Production API proxy is not configured with an approved Production BFF origin."
+        : "Preview API proxy is not configured with an approved Preview BFF origin."
+    );
   }
 
   const incomingUrl = new URL(request.url);
