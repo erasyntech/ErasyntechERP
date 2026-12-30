@@ -3805,7 +3805,8 @@ def create_bff_app(
             )
 
         target_tenant_id = tenant_id or session.tenant_id
-        if target_tenant_id not in session.tenant_ids:
+        is_platform_super_admin = session.role_name == "super_admin"
+        if not is_platform_super_admin and target_tenant_id not in session.tenant_ids:
             emit_audit_event(
                 event_type="platform_audit_denied",
                 outcome="deny",
@@ -3822,7 +3823,11 @@ def create_bff_app(
 
         principal = AuthenticatedPrincipal(
             subject=session.subject,
-            tenant_ids=session.tenant_ids,
+            tenant_ids=(
+                frozenset({target_tenant_id})
+                if is_platform_super_admin
+                else session.tenant_ids
+            ),
         )
         try:
             db_name = control_plane.resolve_tenant_db(principal, target_tenant_id)
