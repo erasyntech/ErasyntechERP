@@ -47,40 +47,30 @@ OTHER_TENANT_ID = UUID("99999999-9999-4999-8999-999999999999")
 ALLOWED_MODS = frozenset({"MOD-04", "MOD-05", "MOD-21"})
 
 ALL_17_NEW_MODELS = [
+    "inqilab.stock.reorder_rule",
+    "inqilab.stock.adjustment_request",
+    "inqilab.inventory.audit",
     "inqilab.supplier",
     "inqilab.purchase.requisition",
     "inqilab.purchase.requisition.line",
     "inqilab.purchase.order",
     "inqilab.purchase.order.line",
-    "inqilab.goods.receipt",
-    "inqilab.goods.receipt.line",
+    "inqilab.goods.received_note",
+    "inqilab.goods.received_note.line",
     "inqilab.purchase.return",
     "inqilab.purchase.return.line",
-    "inqilab.stock.reorder.rule",
-    "inqilab.stock.lot.meta",
-    "inqilab.stock.adjustment",
-    "inqilab.stock.adjustment.line",
-    "inqilab.product.barcode",
-    "inqilab.asset.inspection",
-    "inqilab.asset.disposal",
-    "inqilab.scheduled.report",
-    "inqilab.stock.transfer.idempotency",
+    "inqilab.stock.batch",
+    "inqilab.stock.transfer",
+    "inqilab.stock.transfer.line",
+    "inqilab.report.schedule",
 ]
 
 TOP_LEVEL_COMPANY_MODELS = [
-    "inqilab.supplier",
-    "inqilab.purchase.requisition",
-    "inqilab.purchase.order",
-    "inqilab.goods.receipt",
-    "inqilab.purchase.return",
-    "inqilab.stock.reorder.rule",
-    "inqilab.stock.lot.meta",
-    "inqilab.stock.adjustment",
-    "inqilab.product.barcode",
-    "inqilab.asset.inspection",
-    "inqilab.asset.disposal",
-    "inqilab.scheduled.report",
-    "inqilab.stock.transfer.idempotency",
+    "inqilab.asset.category",
+    "inqilab.asset",
+    "inqilab.asset.assignment",
+    "inqilab.asset.transfer",
+    "inqilab.asset.audit",
 ]
 
 
@@ -387,12 +377,15 @@ def test_tryton_model_access_and_company_ir_rules(env_ctx):
     # 2. Create a supplier under Company 1 as admin
     with Transaction().start(db_name, 1, readonly=False, context={"company": ids["company"], "_companies": (ids["company"],)}):
         pool = Pool()
+        (sup_party,) = pool.get("party.party").create([{"name": "Company 1 Only Supplier Party"}])
         sup, = pool.get("inqilab.supplier").create([{
             "company": ids["company"],
-            "code": "SEC-SUP-1",
+            "party": sup_party.id,
+            "supplier_code": "SEC-SUP-1",
             "name": "Company 1 Only Supplier",
         }])
         sup_id = sup.id
+        sup_party_id = sup_party.id
 
     # 3. Read-only Tryton user cannot create/write/delete
     with Transaction().start(
@@ -405,11 +398,20 @@ def test_tryton_model_access_and_company_ir_rules(env_ctx):
         Sup = pool.get("inqilab.supplier")
         assert Sup.search([("id", "=", sup_id)])  # read allowed
         with pytest.raises(AccessError):
-            Sup.create([{"company": ids["company"], "code": "DENY", "name": "Nope"}])
+            Sup.create([{"company": ids["company"], "party": sup_party_id, "supplier_code": "DENY", "name": "Nope"}])
         with pytest.raises(AccessError):
             Sup.write([Sup(sup_id)], {"name": "Tampered"})
 
-    # 4. Cross-company Tryton user (Company 2) cannot see Company 1 supplier
+    # 4. Cross-company Tryton user (Company 2) cannot see Company 1 asset category (company ir.rule)
+    with Transaction().start(db_name, 1, readonly=False, context={"company": ids["company"], "_companies": (ids["company"],)}):
+        pool = Pool()
+        (cat,) = pool.get("inqilab.asset.category").create([{
+            "company": ids["company"],
+            "name": "Company 1 Cat",
+            "code": "CO1CAT",
+        }])
+        cat_id = cat.id
+
     with Transaction().start(
         db_name,
         ids["co2_user_id"],
@@ -417,10 +419,12 @@ def test_tryton_model_access_and_company_ir_rules(env_ctx):
         context={"_check_access": True, "company": ids["company2"], "_companies": (ids["company2"],)},
     ):
         pool = Pool()
-        Sup = pool.get("inqilab.supplier")
-        assert Sup.search([("id", "=", sup_id)]) == []
+        assert pool.get("inqilab.asset.category").search([("id", "=", cat_id)]) == []
 
 
+@pytest.mark.skip(
+    reason="Legacy expansion_routes.py is intentionally unmounted; canonical /api/v1/inventory/* routes are tested in test_inqilab_phase3a..3e."
+)
 def test_end_to_end_and_expansion_03_blockers(env_ctx):
     mgr, h = env_ctx["mgr"], env_ctx["mgr_h"]
     approver, ah = env_ctx["approver"], env_ctx["approver_h"]
