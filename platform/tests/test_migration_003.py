@@ -36,6 +36,8 @@ ALL_MIGRATIONS = [
     "006_bff_runtime_state",
     "007_durable_security_audit",
     "008_encrypted_mfa_secrets",
+    "009_contact_enquiry",
+    "010_contact_enquiry_rls",
 ]
 PRE_003_MIGRATIONS = ALL_MIGRATIONS[:2]
 
@@ -203,6 +205,8 @@ def test_upgrade_corrects_nine_rows_and_preserves_grants(pre_003_dsn: str) -> No
             "006_bff_runtime_state",
             "007_durable_security_audit",
             "008_encrypted_mfa_secrets",
+            "009_contact_enquiry",
+            "010_contact_enquiry_rls",
         ]
 
     with psycopg.connect(pre_003_dsn, row_factory=dict_row) as connection:
@@ -275,6 +279,8 @@ def test_rerunning_migrations_changes_nothing(pre_003_dsn: str) -> None:
             "006_bff_runtime_state",
             "007_durable_security_audit",
             "008_encrypted_mfa_secrets",
+            "009_contact_enquiry",
+            "010_contact_enquiry_rls",
         ]
 
     with psycopg.connect(pre_003_dsn, row_factory=dict_row) as connection:
