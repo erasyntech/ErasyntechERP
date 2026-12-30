@@ -442,3 +442,27 @@ def test_phase3a_bff_endpoints_rbac_isolation_and_workflows(caplog) -> None:
     assert "asset_qr_labels_export" in caplog.text
     assert "asset_warranty_update" in caplog.text
     assert "asset_dispose" in caplog.text
+
+
+def test_qr_endpoint_rejects_invalid_asset_codes_with_422() -> None:
+    tryton = _StubTryton()
+    app = create_bff_app(control_plane=_StubCP(), tryton=tryton)
+    client = TestClient(app)
+    _login(client, "manager@test.invalid")
+
+    # Valid code still returns 200 SVG
+    r_ok = client.get("/api/v1/assets/10/qr?format=svg")
+    assert r_ok.status_code == 200
+    assert r_ok.headers["content-type"].startswith("image/svg+xml")
+
+    # Invalid codes must return controlled 422, never unhandled 500
+    for bad_code in (
+        "AST/000010",       # slash
+        "AST 000010",       # whitespace
+        "A" * 63,           # exceeds 62-char limit
+        "https://evil.test" # scheme / unexpected ValueError
+    ):
+        tryton.assets[(1, 10)]["asset_code"] = bad_code
+        r = client.get("/api/v1/assets/10/qr?format=svg")
+        assert r.status_code == 422, f"Expected 422 for {bad_code!r}, got {r.status_code}: {r.text}"
+        assert "Invalid asset code for QR generation" in r.json()["detail"]
