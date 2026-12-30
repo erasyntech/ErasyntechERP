@@ -100,13 +100,30 @@ def test_legacy_global_rwcd_acls_removed_by_canonical_module_upgrade(tmp_path: P
     assert non_inq_after == non_inq_before
     assert not any(r[6] in LEGACY_FS_IDS for r in rows)
     assert len(rows) == 73
+    audit_models = {"inqilab.asset.audit", "inqilab.inventory.audit"}
     for model, grp, pr, pw, pc, pd, _fs_id in rows:
         if grp is None:
             assert (pr, pw, pc, pd) == (1, 0, 0, 0), f"Global ACL not read-only: {model}"
         elif grp == "Inqilab Asset Manager":
-            assert (pr, pw, pc, pd) == (1, 1, 1, 1), f"Manager ACL missing CRUD: {model}"
+            if model in audit_models:
+                assert (pr, pw, pc, pd) == (1, 0, 1, 0), f"Audit model must be read/create only for manager: {model}"
+            else:
+                assert (pr, pw, pc, pd) == (1, 1, 1, 1), f"Manager ACL missing CRUD: {model}"
         elif grp == "Inqilab Read-Only":
             assert (pr, pw, pc, pd) == (1, 0, 0, 0), f"Read-Only ACL mutable: {model}"
+
+    # Verify all 5 child-line models have dotted parent-company ir.rule records
+    child_models = {
+        "inqilab.purchase.requisition.line",
+        "inqilab.purchase.order.line",
+        "inqilab.goods.received_note.line",
+        "inqilab.purchase.return.line",
+        "inqilab.stock.transfer.line",
+    }
+    with Transaction().start(db_name, 0, readonly=True):
+        Rule = pool.get("ir.rule")
+        for cm in child_models:
+            assert Rule.search([("rule_group.model.name", "=", cm)]), f"Missing child ir.rule: {cm}"
 
     # Verify runtime enforcement with _check_access=True
     with Transaction().start(db_name, 0, readonly=False):

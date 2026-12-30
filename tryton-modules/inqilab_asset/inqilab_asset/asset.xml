@@ -174,9 +174,9 @@
             <field name="model">inqilab.asset.audit</field>
             <field name="group" ref="group_inqilab_asset_manager"/>
             <field name="perm_read" eval="True"/>
-            <field name="perm_write" eval="True"/>
+            <field name="perm_write" eval="False"/>
             <field name="perm_create" eval="True"/>
-            <field name="perm_delete" eval="True"/>
+            <field name="perm_delete" eval="False"/>
         </record>
         <record model="ir.model.access" id="access_audit_readonly">
             <field name="model">inqilab.asset.audit</field>
@@ -317,9 +317,9 @@
             <field name="model">inqilab.inventory.audit</field>
             <field name="group" ref="group_inqilab_asset_manager"/>
             <field name="perm_read" eval="True"/>
-            <field name="perm_write" eval="True"/>
+            <field name="perm_write" eval="False"/>
             <field name="perm_create" eval="True"/>
-            <field name="perm_delete" eval="True"/>
+            <field name="perm_delete" eval="False"/>
         </record>
         <record model="ir.model.access" id="access_inventory_audit_readonly">
             <field name="model">inqilab.inventory.audit</field>
@@ -717,6 +717,77 @@
         <record model="ir.rule" id="rule_report_schedule_company">
             <field name="domain" eval="[('company', 'in', Eval('companies', []))]" pyson="1"/>
             <field name="rule_group" ref="rule_group_report_schedule_company"/>
+        </record>
+
+        <!-- Dotted parent-company ir.rule isolation for all 5 child-line models -->
+        <record model="ir.rule.group" id="rule_group_purchase_requisition_line_company">
+            <field name="name">Purchase Requisition Line in Companies</field>
+            <field name="model">inqilab.purchase.requisition.line</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_purchase_requisition_line_company">
+            <field name="domain" eval="[('requisition.company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_purchase_requisition_line_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_purchase_order_line_company">
+            <field name="name">Purchase Order Line in Companies</field>
+            <field name="model">inqilab.purchase.order.line</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_purchase_order_line_company">
+            <field name="domain" eval="[('purchase_order.company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_purchase_order_line_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_goods_received_note_line_company">
+            <field name="name">Goods Received Note Line in Companies</field>
+            <field name="model">inqilab.goods.received_note.line</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_goods_received_note_line_company">
+            <field name="domain" eval="[('grn.company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_goods_received_note_line_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_purchase_return_line_company">
+            <field name="name">Purchase Return Line in Companies</field>
+            <field name="model">inqilab.purchase.return.line</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_purchase_return_line_company">
+            <field name="domain" eval="[('purchase_return.company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_purchase_return_line_company"/>
+        </record>
+
+        <record model="ir.rule.group" id="rule_group_stock_transfer_line_company">
+            <field name="name">Stock Transfer Line in Companies</field>
+            <field name="model">inqilab.stock.transfer.line</field>
+            <field name="global_p" eval="True"/>
+            <field name="perm_read" eval="True"/>
+            <field name="perm_write" eval="True"/>
+            <field name="perm_create" eval="True"/>
+            <field name="perm_delete" eval="True"/>
+        </record>
+        <record model="ir.rule" id="rule_stock_transfer_line_company">
+            <field name="domain" eval="[('transfer.company', 'in', Eval('companies', []))]" pyson="1"/>
+            <field name="rule_group" ref="rule_group_stock_transfer_line_company"/>
         </record>
 
     </data>
