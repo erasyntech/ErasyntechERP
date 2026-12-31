@@ -3944,4 +3944,19 @@ def create_bff_app(
         )
     )
 
+    from .user_access_routes import (
+        InMemoryUserAccessRepository,
+        create_user_access_router,
+    )
+
+    user_access_repo = InMemoryUserAccessRepository()
+    app.state.user_access_repository = user_access_repo
+    app.include_router(
+        create_user_access_router(
+            repository=user_access_repo,
+            sessions=sessions,
+            require_authenticated_session=require_authenticated_session,
+        )
+    )
+
     return app

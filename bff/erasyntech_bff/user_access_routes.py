@@ -1,0 +1,666 @@
+"""Inqilab Manager-Controlled User & Access Management BFF router.
+
+Security invariants:
+- Scoped strictly to authenticated session's server-verified (tenant_id, company_id).
+  Never trusts client-supplied tenant/company IDs.
+- Only approved Inqilab role templates may be assigned (`inqilab_manager`, `inqilab_read_only`).
+  Explicitly blocks `super_admin`, `tenant_admin`, `platform_operator`, and `cms_*` roles.
+- Permission grants are validated against a strict allowlist and bounded by the caller's
+  own `session.permissions` (no privilege escalation).
+- Creating a Manager or changing a Manager's role/permissions requires `mfa_verified=True`.
+- Self-promotion, self-suspension, and suspending/demoting the last active Manager are denied.
+- Never returns passwords, invite token hashes, MFA secrets, or recovery codes.
+- Revokes target user sessions on suspend or role/permission changes.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import re
+import secrets
+from typing import Any, Literal, Protocol
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from pydantic import BaseModel, Field, field_validator
+
+from .security import Permission, SessionRecord, SessionStoreProtocol, emit_audit_event
+
+AllowedRoleTemplate = Literal["inqilab_manager", "inqilab_read_only"]
+
+ROLE_TEMPLATE_TO_TRYTON_GROUP: dict[str, str] = {
+    "inqilab_manager": "Inqilab Asset Manager",
+    "inqilab_read_only": "Inqilab Read-Only",
+}
+
+ROLE_TEMPLATE_LABELS: dict[str, str] = {
+    "inqilab_manager": "Inqilab Manager (Operational + Access Admin)",
+    "inqilab_read_only": "Inqilab Staff Viewer (Read-Only)",
+}
+
+MODULE_PERMISSION_CATALOG: dict[str, list[str]] = {
+    "assets": [
+        "asset:read",
+        "asset:write",
+        "asset:inspect",
+        "asset:dispose:request",
+        "asset:dispose:approve",
+        "asset:attachment:read",
+        "asset:attachment:upload",
+        "asset:attachment:delete",
+    ],
+    "assignments": [
+        "asset:assign:request",
+        "asset:assign:approve",
+        "asset:assign:execute",
+    ],
+    "maintenance": [
+        "asset:maintenance:request",
+        "asset:maintenance:approve",
+        "asset:maintenance:execute",
+    ],
+    "consumables": [
+        "product:read",
+        "product:consumable:create",
+        "inventory:read",
+        "inventory:write",
+    ],
+    "warehouse": [
+        "inventory:warehouse:write",
+        "inventory:transfer:approve",
+        "stock:adjust:request",
+        "stock:adjust:approve",
+        "inventory:adjust:approve",
+    ],
+    "procurement": [
+        "supplier:read",
+        "supplier:write",
+        "procurement:read",
+        "procurement:write",
+        "procurement:approve",
+    ],
+    "reports": [
+        "asset:report:export",
+        "report:schedule",
+        "report:schedule:manage",
+        "inventory:audit:read",
+        "activity_log:read",
+    ],
+    "access": [
+        "inqilab:access:manage",
+    ],
+}
+
+ALLOWED_PERMISSIONS_SET: frozenset[str] = frozenset(
+    perm for perms in MODULE_PERMISSION_CATALOG.values() for perm in perms
+)
+
+_EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+
+def _normalize_email(raw: str) -> str:
+    cleaned = raw.strip().lower()
+    if not _EMAIL_RE.match(cleaned) or len(cleaned) > 254:
+        raise ValueError("Invalid email address")
+    return cleaned
+
+
+def _public_user_dto(row: dict[str, Any]) -> dict[str, Any]:
+    """Strip any internal secret/hash columns before returning to callers."""
+    return {
+        "id": str(row["id"]),
+        "email": row["email"],
+        "display_name": row["display_name"],
+        "tenant_id": str(row["tenant_id"]),
+        "company_id": int(row["company_id"]),
+        "tryton_login": row["tryton_login"],
+        "role_template": row["role_template"],
+        "tryton_group": ROLE_TEMPLATE_TO_TRYTON_GROUP.get(row["role_template"], ""),
+        "granted_permissions": sorted(set(row.get("granted_permissions") or [])),
+        "status": row["status"],
+        "created_by": row["created_by"],
+        "created_at": row["created_at"].isoformat() if hasattr(row["created_at"], "isoformat") else row["created_at"],
+        "updated_at": row["updated_at"].isoformat() if hasattr(row["updated_at"], "isoformat") else row["updated_at"],
+    }
+
+
+class CreateUserAccountRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=254)
+    display_name: str = Field(..., min_length=1, max_length=120)
+    tryton_login: str = Field(..., min_length=1, max_length=120)
+    role_template: str = Field(..., min_length=1, max_length=64)
+    granted_permissions: list[str] = Field(default_factory=list)
+
+    @field_validator("email")
+    @classmethod
+    def _v_email(cls, value: str) -> str:
+        return _normalize_email(value)
+
+    @field_validator("display_name", "tryton_login")
+    @classmethod
+    def _v_strip(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field must not be blank")
+        return cleaned
+
+
+class UpdateUserAccessRequest(BaseModel):
+    role_template: str | None = Field(default=None, max_length=64)
+    granted_permissions: list[str] | None = None
+
+
+class UserAccessRepository(Protocol):
+    def list_users(self, *, tenant_id: UUID, company_id: int) -> list[dict[str, Any]]: ...
+    def get_user(self, *, tenant_id: UUID, company_id: int, email: str) -> dict[str, Any] | None: ...
+    def count_active_managers(self, *, tenant_id: UUID, company_id: int) -> int: ...
+    def create_user(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        display_name: str,
+        tryton_login: str,
+        role_template: str,
+        granted_permissions: list[str],
+        invite_token_hash: str,
+        invite_expires_at: datetime,
+        created_by: str,
+    ) -> dict[str, Any]: ...
+    def update_user_access(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        role_template: str,
+        granted_permissions: list[str],
+    ) -> dict[str, Any] | None: ...
+    def set_user_status(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        status: str,
+    ) -> dict[str, Any] | None: ...
+    def record_audit(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        actor_subject: str,
+        target_email: str,
+        event_type: str,
+        detail: dict[str, Any],
+    ) -> None: ...
+    def list_audit(self, *, tenant_id: UUID, company_id: int, limit: int = 50) -> list[dict[str, Any]]: ...
+
+
+class InMemoryUserAccessRepository:
+    """In-memory repository for unit tests and non-PG environments."""
+
+    def __init__(self) -> None:
+        self._users: dict[tuple[UUID, int, str], dict[str, Any]] = {}
+        self._audit: list[dict[str, Any]] = []
+
+    def list_users(self, *, tenant_id: UUID, company_id: int) -> list[dict[str, Any]]:
+        rows = [
+            dict(r)
+            for (tid, cid, _), r in self._users.items()
+            if tid == tenant_id and cid == company_id
+        ]
+        rows.sort(key=lambda r: r["email"])
+        return rows
+
+    def get_user(self, *, tenant_id: UUID, company_id: int, email: str) -> dict[str, Any] | None:
+        row = self._users.get((tenant_id, company_id, email.strip().lower()))
+        return dict(row) if row else None
+
+    def count_active_managers(self, *, tenant_id: UUID, company_id: int) -> int:
+        return sum(
+            1
+            for (tid, cid, _), r in self._users.items()
+            if tid == tenant_id
+            and cid == company_id
+            and r["role_template"] == "inqilab_manager"
+            and r["status"] == "active"
+        )
+
+    def create_user(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        display_name: str,
+        tryton_login: str,
+        role_template: str,
+        granted_permissions: list[str],
+        invite_token_hash: str,
+        invite_expires_at: datetime,
+        created_by: str,
+    ) -> dict[str, Any]:
+        key = (tenant_id, company_id, email.strip().lower())
+        if key in self._users:
+            raise ValueError("User already exists in this company")
+        now = datetime.now(timezone.utc)
+        rec = {
+            "id": uuid4(),
+            "email": key[2],
+            "display_name": display_name,
+            "tenant_id": tenant_id,
+            "company_id": company_id,
+            "tryton_login": tryton_login,
+            "role_template": role_template,
+            "granted_permissions": sorted(set(granted_permissions)),
+            "status": "invited",
+            "invite_token_hash": invite_token_hash,
+            "invite_expires_at": invite_expires_at,
+            "created_by": created_by,
+            "created_at": now,
+            "updated_at": now,
+        }
+        self._users[key] = rec
+        return dict(rec)
+
+    def update_user_access(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        role_template: str,
+        granted_permissions: list[str],
+    ) -> dict[str, Any] | None:
+        key = (tenant_id, company_id, email.strip().lower())
+        rec = self._users.get(key)
+        if not rec:
+            return None
+        rec["role_template"] = role_template
+        rec["granted_permissions"] = sorted(set(granted_permissions))
+        rec["updated_at"] = datetime.now(timezone.utc)
+        return dict(rec)
+
+    def set_user_status(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        status: str,
+    ) -> dict[str, Any] | None:
+        key = (tenant_id, company_id, email.strip().lower())
+        rec = self._users.get(key)
+        if not rec:
+            return None
+        rec["status"] = status
+        rec["updated_at"] = datetime.now(timezone.utc)
+        return dict(rec)
+
+    def record_audit(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        actor_subject: str,
+        target_email: str,
+        event_type: str,
+        detail: dict[str, Any],
+    ) -> None:
+        self._audit.append(
+            {
+                "id": str(uuid4()),
+                "occurred_at": datetime.now(timezone.utc).isoformat(),
+                "tenant_id": str(tenant_id),
+                "company_id": company_id,
+                "actor_subject": actor_subject,
+                "target_email": target_email,
+                "event_type": event_type,
+                "detail": dict(detail),
+            }
+        )
+
+    def list_audit(self, *, tenant_id: UUID, company_id: int, limit: int = 50) -> list[dict[str, Any]]:
+        rows = [
+            r for r in self._audit if r["tenant_id"] == str(tenant_id) and r["company_id"] == company_id
+        ]
+        rows.reverse()
+        return rows[: max(1, min(limit, 200))]
+
+
+def create_user_access_router(
+    *,
+    repository: UserAccessRepository,
+    sessions: SessionStoreProtocol,
+    require_authenticated_session: Any,
+) -> APIRouter:
+    router = APIRouter(prefix="/api/v1/inqilab/access")
+
+    def _require_manager(
+        session: SessionRecord = Depends(require_authenticated_session),
+    ) -> SessionRecord:
+        if Permission.USER_ACCESS_MANAGE not in session.permissions:
+            raise HTTPException(
+                status_code=403,
+                detail="Missing required permission: inqilab:access:manage",
+            )
+        return session
+
+    def _require_csrf(session: SessionRecord, csrf_header: str | None) -> None:
+        if not csrf_header or not hmac.compare_digest(csrf_header, session.csrf_token):
+            raise HTTPException(status_code=403, detail="CSRF token invalid or missing")
+
+    def _validate_role(role_template: str) -> str:
+        role = role_template.strip().lower()
+        if role not in ROLE_TEMPLATE_TO_TRYTON_GROUP:
+            raise HTTPException(
+                status_code=403,
+                detail="Only approved Inqilab role templates may be assigned",
+            )
+        return role
+
+    def _validate_permissions(session: SessionRecord, requested: list[str]) -> list[str]:
+        caller_perms = {p.value for p in session.permissions}
+        cleaned: list[str] = []
+        for perm in requested:
+            p = perm.strip()
+            if p not in ALLOWED_PERMISSIONS_SET:
+                raise HTTPException(status_code=403, detail=f"Disallowed permission: {p}")
+            if p not in caller_perms:
+                raise HTTPException(
+                    status_code=403,
+                    detail=f"Cannot grant permission outside caller authority: {p}",
+                )
+            if p not in cleaned:
+                cleaned.append(p)
+        return sorted(cleaned)
+
+    def _require_mfa_step_up(session: SessionRecord) -> None:
+        if session.mfa_required and not session.mfa_verified:
+            raise HTTPException(
+                status_code=403,
+                detail="Recent MFA verification required for privileged access changes",
+            )
+
+    @router.get("/meta")
+    def get_access_meta(session: SessionRecord = Depends(_require_manager)) -> dict[str, Any]:
+        caller_perms = {p.value for p in session.permissions}
+        filtered_catalog = {
+            mod: [p for p in perms if p in caller_perms]
+            for mod, perms in MODULE_PERMISSION_CATALOG.items()
+        }
+        return {
+            "role_templates": [
+                {
+                    "id": role_id,
+                    "label": ROLE_TEMPLATE_LABELS[role_id],
+                    "tryton_group": group_name,
+                    "requires_mfa_step_up": role_id == "inqilab_manager",
+                }
+                for role_id, group_name in ROLE_TEMPLATE_TO_TRYTON_GROUP.items()
+            ],
+            "module_permissions": filtered_catalog,
+        }
+
+    @router.get("/users")
+    def list_users(session: SessionRecord = Depends(_require_manager)) -> dict[str, Any]:
+        items = repository.list_users(tenant_id=session.tenant_id, company_id=session.company_id)
+        return {"items": [_public_user_dto(r) for r in items], "total": len(items)}
+
+    @router.post("/users", status_code=201)
+    def create_user(
+        body: CreateUserAccountRequest,
+        request: Request,
+        csrf_header: str | None = Header(default=None, alias="X-CSRF-Token"),
+        session: SessionRecord = Depends(_require_manager),
+    ) -> dict[str, Any]:
+        _require_csrf(session, csrf_header)
+        role = _validate_role(body.role_template)
+        if role == "inqilab_manager":
+            _require_mfa_step_up(session)
+        perms = _validate_permissions(session, body.granted_permissions)
+
+        raw_invite = secrets.token_urlsafe(32)
+        invite_hash = hashlib.sha256(raw_invite.encode("utf-8")).hexdigest()
+        expires_at = datetime.now(timezone.utc) + timedelta(hours=24)
+
+        try:
+            created = repository.create_user(
+                tenant_id=session.tenant_id,
+                company_id=session.company_id,
+                email=body.email,
+                display_name=body.display_name,
+                tryton_login=body.tryton_login,
+                role_template=role,
+                granted_permissions=perms,
+                invite_token_hash=invite_hash,
+                invite_expires_at=expires_at,
+                created_by=session.subject,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from None
+
+        event_type = "inqilab_manager_created" if role == "inqilab_manager" else "inqilab_user_created"
+        repository.record_audit(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            actor_subject=session.subject,
+            target_email=body.email,
+            event_type=event_type,
+            detail={"role_template": role, "permission_count": len(perms)},
+        )
+        emit_audit_event(
+            event_type=event_type,
+            outcome="allow",
+            correlation_id=getattr(request.state, "correlation_id", str(uuid4())),
+            subject=session.subject,
+            tenant_id=str(session.tenant_id),
+            detail={"target_email": body.email, "role_template": role},
+        )
+        # Never expose passwords or invite hashes in response
+        return _public_user_dto(created)
+
+    @router.patch("/users/{email}")
+    def update_user_access(
+        email: str,
+        body: UpdateUserAccessRequest,
+        request: Request,
+        csrf_header: str | None = Header(default=None, alias="X-CSRF-Token"),
+        session: SessionRecord = Depends(_require_manager),
+    ) -> dict[str, Any]:
+        _require_csrf(session, csrf_header)
+        target_email = email.strip().lower()
+        existing = repository.get_user(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            email=target_email,
+        )
+        if existing is None:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        new_role = (
+            _validate_role(body.role_template)
+            if body.role_template is not None
+            else existing["role_template"]
+        )
+        new_perms = (
+            _validate_permissions(session, body.granted_permissions)
+            if body.granted_permissions is not None
+            else list(existing.get("granted_permissions") or [])
+        )
+
+        # Self-promotion / self-privilege changes blocked
+        if target_email == session.subject.lower() and new_role != existing["role_template"]:
+            raise HTTPException(status_code=403, detail="Cannot change your own role template")
+
+        if existing["role_template"] == "inqilab_manager" or new_role == "inqilab_manager":
+            _require_mfa_step_up(session)
+
+        # Protect the final active Manager
+        if (
+            existing["role_template"] == "inqilab_manager"
+            and existing["status"] == "active"
+            and new_role != "inqilab_manager"
+            and repository.count_active_managers(
+                tenant_id=session.tenant_id, company_id=session.company_id
+            )
+            <= 1
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Cannot demote the final active Inqilab Manager",
+            )
+
+        updated = repository.update_user_access(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            email=target_email,
+            role_template=new_role,
+            granted_permissions=new_perms,
+        )
+        assert updated is not None
+        sessions.revoke_subject(target_email)
+
+        repository.record_audit(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            actor_subject=session.subject,
+            target_email=target_email,
+            event_type="inqilab_user_access_updated",
+            detail={
+                "from_role": existing["role_template"],
+                "to_role": new_role,
+                "permission_count": len(new_perms),
+            },
+        )
+        emit_audit_event(
+            event_type="inqilab_user_access_updated",
+            outcome="allow",
+            correlation_id=getattr(request.state, "correlation_id", str(uuid4())),
+            subject=session.subject,
+            tenant_id=str(session.tenant_id),
+            detail={"target_email": target_email, "to_role": new_role},
+        )
+        return _public_user_dto(updated)
+
+    @router.post("/users/{email}/suspend")
+    def suspend_user(
+        email: str,
+        request: Request,
+        csrf_header: str | None = Header(default=None, alias="X-CSRF-Token"),
+        session: SessionRecord = Depends(_require_manager),
+    ) -> dict[str, Any]:
+        _require_csrf(session, csrf_header)
+        target_email = email.strip().lower()
+        if target_email == session.subject.lower():
+            raise HTTPException(status_code=403, detail="Cannot suspend your own account")
+
+        existing = repository.get_user(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            email=target_email,
+        )
+        if existing is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        if existing["role_template"] == "inqilab_manager":
+            _require_mfa_step_up(session)
+            if (
+                existing["status"] == "active"
+                and repository.count_active_managers(
+                    tenant_id=session.tenant_id, company_id=session.company_id
+                )
+                <= 1
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail="Cannot suspend the final active Inqilab Manager",
+                )
+
+        updated = repository.set_user_status(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            email=target_email,
+            status="suspended",
+        )
+        assert updated is not None
+        sessions.revoke_subject(target_email)
+
+        repository.record_audit(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            actor_subject=session.subject,
+            target_email=target_email,
+            event_type="inqilab_user_suspended",
+            detail={"previous_status": existing["status"]},
+        )
+        emit_audit_event(
+            event_type="inqilab_user_suspended",
+            outcome="allow",
+            correlation_id=getattr(request.state, "correlation_id", str(uuid4())),
+            subject=session.subject,
+            tenant_id=str(session.tenant_id),
+            detail={"target_email": target_email},
+        )
+        return _public_user_dto(updated)
+
+    @router.post("/users/{email}/reactivate")
+    def reactivate_user(
+        email: str,
+        request: Request,
+        csrf_header: str | None = Header(default=None, alias="X-CSRF-Token"),
+        session: SessionRecord = Depends(_require_manager),
+    ) -> dict[str, Any]:
+        _require_csrf(session, csrf_header)
+        target_email = email.strip().lower()
+        existing = repository.get_user(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            email=target_email,
+        )
+        if existing is None:
+            raise HTTPException(status_code=404, detail="User not found")
+        if existing["role_template"] == "inqilab_manager":
+            _require_mfa_step_up(session)
+
+        updated = repository.set_user_status(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            email=target_email,
+            status="active",
+        )
+        assert updated is not None
+        repository.record_audit(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            actor_subject=session.subject,
+            target_email=target_email,
+            event_type="inqilab_user_reactivated",
+            detail={"previous_status": existing["status"]},
+        )
+        emit_audit_event(
+            event_type="inqilab_user_reactivated",
+            outcome="allow",
+            correlation_id=getattr(request.state, "correlation_id", str(uuid4())),
+            subject=session.subject,
+            tenant_id=str(session.tenant_id),
+            detail={"target_email": target_email},
+        )
+        return _public_user_dto(updated)
+
+    @router.get("/audit")
+    def list_audit(
+        limit: int = Query(default=50, ge=1, le=200),
+        session: SessionRecord = Depends(_require_manager),
+    ) -> dict[str, Any]:
+        items = repository.list_audit(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            limit=limit,
+        )
+        return {"items": items, "total": len(items)}
+
+    return router
