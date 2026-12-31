@@ -382,10 +382,17 @@ def disposable_m1_pg_dsn():
                 timeout=60,
             )
         with (pgdata / "postgresql.conf").open("a", encoding="utf-8") as fh:
-            fh.write(
-                f"\nport = {port}\nlisten_addresses = '127.0.0.1'\ntimezone = 'UTC'\n"
-                "fsync = off\nsynchronous_commit = off\nfull_page_writes = off\n"
+            extra = (
+                f"\nport = {port}\n"
+                "listen_addresses = '127.0.0.1'\n"
+                "timezone = 'UTC'\n"
+                "fsync = off\n"
+                "synchronous_commit = off\n"
+                "full_page_writes = off\n"
             )
+            if not sys.platform.startswith("win"):
+                extra += f"unix_socket_directories = '{tmp.as_posix()}'\n"
+            fh.write(extra)
         subprocess.run(
             [str(pg_bin / pg_ctl_name), "-D", str(pgdata), "-l", str(tmp / "pg.log"), "start"],
             check=True,
