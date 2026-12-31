@@ -253,3 +253,81 @@ def test_suspend_revokes_session_and_protects_final_active_manager() -> None:
     reac = client.post("/api/v1/inqilab/access/users/staff@inqilab.test/reactivate", headers=headers)
     assert reac.status_code == 200
     assert reac.json()["status"] == "active"
+
+
+def test_invitation_accept_expiry_replay_and_duplicate_user() -> None:
+    import hashlib
+    from datetime import datetime, timedelta, timezone
+
+    _, client, sess, repo, _, tid = _make_env(mfa_verified=True)
+    headers = {"X-CSRF-Token": sess.csrf_token}
+
+    # Create duplicate user rejected with 409
+    payload = {
+        "email": "dup@inqilab.test",
+        "display_name": "Dup User",
+        "tryton_login": "inqilab.dup",
+        "role_template": "inqilab_read_only",
+        "granted_permissions": ["asset:read"],
+    }
+    assert client.post("/api/v1/inqilab/access/users", json=payload, headers=headers).status_code == 201
+    assert client.post("/api/v1/inqilab/access/users", json=payload, headers=headers).status_code == 409
+
+    # Valid invitation token works once, replay fails (404), weak password fails (422)
+    raw_token = "valid-invite-token-1234567890"
+    repo.create_user(
+        tenant_id=tid,
+        company_id=1,
+        email="invitee@inqilab.test",
+        display_name="Invitee",
+        tryton_login="inqilab.invitee",
+        role_template="inqilab_read_only",
+        granted_permissions=["asset:read"],
+        invite_token_hash=hashlib.sha256(raw_token.encode("utf-8")).hexdigest(),
+        invite_expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        created_by="mgr1@inqilab.test",
+    )
+    assert (
+        client.post(
+            "/api/v1/inqilab/access/invitations/accept",
+            json={"token": raw_token, "password": "short"},
+        ).status_code
+        == 422
+    )
+    ok = client.post(
+        "/api/v1/inqilab/access/invitations/accept",
+        json={"token": raw_token, "password": "StrongPassword!123"},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["status"] == "active"
+    assert "StrongPassword!123" not in str(ok.json())
+    assert "invite_token_hash" not in ok.json()
+    assert (
+        client.post(
+            "/api/v1/inqilab/access/invitations/accept",
+            json={"token": raw_token, "password": "StrongPassword!123"},
+        ).status_code
+        == 404
+    )
+
+    # Expired invitation rejected (410)
+    expired_token = "expired-invite-token-1234567890"
+    repo.create_user(
+        tenant_id=tid,
+        company_id=1,
+        email="expired@inqilab.test",
+        display_name="Expired",
+        tryton_login="inqilab.expired",
+        role_template="inqilab_read_only",
+        granted_permissions=["asset:read"],
+        invite_token_hash=hashlib.sha256(expired_token.encode("utf-8")).hexdigest(),
+        invite_expires_at=datetime.now(timezone.utc) - timedelta(minutes=5),
+        created_by="mgr1@inqilab.test",
+    )
+    assert (
+        client.post(
+            "/api/v1/inqilab/access/invitations/accept",
+            json={"token": expired_token, "password": "StrongPassword!123"},
+        ).status_code
+        == 410
+    )

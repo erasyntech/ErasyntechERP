@@ -3946,10 +3946,15 @@ def create_bff_app(
 
     from .user_access_routes import (
         InMemoryUserAccessRepository,
+        PostgresUserAccessRepository,
         create_user_access_router,
     )
 
-    user_access_repo = InMemoryUserAccessRepository()
+    user_access_repo = (
+        PostgresUserAccessRepository(control_dsn)
+        if control_dsn and os.environ.get("ERASYNTECH_ENV", "").lower() in {"preview", "staging", "production"}
+        else InMemoryUserAccessRepository()
+    )
     app.state.user_access_repository = user_access_repo
     app.include_router(
         create_user_access_router(

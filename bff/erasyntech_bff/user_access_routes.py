@@ -152,6 +152,11 @@ class UpdateUserAccessRequest(BaseModel):
     granted_permissions: list[str] | None = None
 
 
+class AcceptInvitationRequest(BaseModel):
+    token: str = Field(..., min_length=16, max_length=256)
+    password: str = Field(..., min_length=12, max_length=256)
+
+
 class UserAccessRepository(Protocol):
     def list_users(self, *, tenant_id: UUID, company_id: int) -> list[dict[str, Any]]: ...
     def get_user(self, *, tenant_id: UUID, company_id: int, email: str) -> dict[str, Any] | None: ...
@@ -330,6 +335,270 @@ class InMemoryUserAccessRepository:
         ]
         rows.reverse()
         return rows[: max(1, min(limit, 200))]
+
+    def get_by_invite_hash(self, invite_token_hash: str) -> dict[str, Any] | None:
+        for r in self._users.values():
+            if r.get("invite_token_hash") == invite_token_hash:
+                return dict(r)
+        return None
+
+    def mark_invite_accepted(
+        self, *, tenant_id: UUID, company_id: int, email: str
+    ) -> dict[str, Any] | None:
+        key = (tenant_id, company_id, email.strip().lower())
+        rec = self._users.get(key)
+        if not rec:
+            return None
+        rec["status"] = "active"
+        rec["invite_token_hash"] = None
+        rec["invite_expires_at"] = None
+        rec["updated_at"] = datetime.now(timezone.utc)
+        return dict(rec)
+
+
+class PostgresUserAccessRepository:
+    """Parameterized PostgreSQL repository for Control Plane migration 011."""
+
+    def __init__(self, dsn: str) -> None:
+        self._dsn = dsn
+
+    def _connect(self) -> Any:
+        import psycopg
+        from psycopg.rows import dict_row
+
+        return psycopg.connect(self._dsn, row_factory=dict_row, connect_timeout=5)
+
+    def list_users(self, *, tenant_id: UUID, company_id: int) -> list[dict[str, Any]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, email, display_name, tenant_id, company_id, tryton_login,
+                       role_template, granted_permissions, status, created_by,
+                       created_at, updated_at
+                FROM public.inqilab_user_account
+                WHERE tenant_id = %s AND company_id = %s
+                ORDER BY email
+                """,
+                (str(tenant_id), company_id),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def get_user(self, *, tenant_id: UUID, company_id: int, email: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT id, email, display_name, tenant_id, company_id, tryton_login,
+                       role_template, granted_permissions, status, invite_token_hash,
+                       invite_expires_at, created_by, created_at, updated_at
+                FROM public.inqilab_user_account
+                WHERE tenant_id = %s AND company_id = %s AND email = %s
+                """,
+                (str(tenant_id), company_id, email.strip().lower()),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def count_active_managers(self, *, tenant_id: UUID, company_id: int) -> int:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT count(*) AS cnt
+                FROM public.inqilab_user_account
+                WHERE tenant_id = %s AND company_id = %s
+                  AND role_template = 'inqilab_manager' AND status = 'active'
+                """,
+                (str(tenant_id), company_id),
+            ).fetchone()
+            return int(row["cnt"]) if row else 0
+
+    def create_user(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        display_name: str,
+        tryton_login: str,
+        role_template: str,
+        granted_permissions: list[str],
+        invite_token_hash: str,
+        invite_expires_at: datetime,
+        created_by: str,
+    ) -> dict[str, Any]:
+        import psycopg
+
+        clean_email = email.strip().lower()
+        try:
+            with self._connect() as conn, conn.transaction():
+                row = conn.execute(
+                    """
+                    INSERT INTO public.inqilab_user_account (
+                        id, email, display_name, tenant_id, company_id, tryton_login,
+                        role_template, granted_permissions, status,
+                        invite_token_hash, invite_expires_at, created_by
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'invited', %s, %s, %s)
+                    RETURNING id, email, display_name, tenant_id, company_id, tryton_login,
+                              role_template, granted_permissions, status, created_by,
+                              created_at, updated_at
+                    """,
+                    (
+                        str(uuid4()),
+                        clean_email,
+                        display_name,
+                        str(tenant_id),
+                        company_id,
+                        tryton_login,
+                        role_template,
+                        sorted(set(granted_permissions)),
+                        invite_token_hash,
+                        invite_expires_at,
+                        created_by,
+                    ),
+                ).fetchone()
+                return dict(row)
+        except psycopg.errors.UniqueViolation:
+            raise ValueError("User already exists in this company") from None
+
+    def update_user_access(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        role_template: str,
+        granted_permissions: list[str],
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn, conn.transaction():
+            row = conn.execute(
+                """
+                UPDATE public.inqilab_user_account
+                SET role_template = %s, granted_permissions = %s, updated_at = now()
+                WHERE tenant_id = %s AND company_id = %s AND email = %s
+                RETURNING id, email, display_name, tenant_id, company_id, tryton_login,
+                          role_template, granted_permissions, status, created_by,
+                          created_at, updated_at
+                """,
+                (
+                    role_template,
+                    sorted(set(granted_permissions)),
+                    str(tenant_id),
+                    company_id,
+                    email.strip().lower(),
+                ),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def set_user_status(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        status: str,
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn, conn.transaction():
+            row = conn.execute(
+                """
+                UPDATE public.inqilab_user_account
+                SET status = %s, updated_at = now()
+                WHERE tenant_id = %s AND company_id = %s AND email = %s
+                RETURNING id, email, display_name, tenant_id, company_id, tryton_login,
+                          role_template, granted_permissions, status, created_by,
+                          created_at, updated_at
+                """,
+                (status, str(tenant_id), company_id, email.strip().lower()),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def get_by_invite_hash(self, invite_token_hash: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT id, email, display_name, tenant_id, company_id, tryton_login,
+                       role_template, granted_permissions, status,
+                       invite_token_hash, invite_expires_at, created_by,
+                       created_at, updated_at
+                FROM public.inqilab_user_account
+                WHERE invite_token_hash = %s
+                """,
+                (invite_token_hash,),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def mark_invite_accepted(
+        self, *, tenant_id: UUID, company_id: int, email: str
+    ) -> dict[str, Any] | None:
+        with self._connect() as conn, conn.transaction():
+            row = conn.execute(
+                """
+                UPDATE public.inqilab_user_account
+                SET status = 'active', invite_token_hash = NULL,
+                    invite_expires_at = NULL, updated_at = now()
+                WHERE tenant_id = %s AND company_id = %s AND email = %s
+                RETURNING id, email, display_name, tenant_id, company_id, tryton_login,
+                          role_template, granted_permissions, status, created_by,
+                          created_at, updated_at
+                """,
+                (str(tenant_id), company_id, email.strip().lower()),
+            ).fetchone()
+            return dict(row) if row else None
+
+    def record_audit(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        actor_subject: str,
+        target_email: str,
+        event_type: str,
+        detail: dict[str, Any],
+    ) -> None:
+        from psycopg.types.json import Jsonb
+
+        with self._connect() as conn, conn.transaction():
+            conn.execute(
+                """
+                INSERT INTO public.inqilab_user_access_audit
+                    (id, tenant_id, company_id, actor_subject, target_email, event_type, detail_json)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    str(uuid4()),
+                    str(tenant_id),
+                    company_id,
+                    actor_subject,
+                    target_email,
+                    event_type,
+                    Jsonb(detail),
+                ),
+            )
+
+    def list_audit(self, *, tenant_id: UUID, company_id: int, limit: int = 50) -> list[dict[str, Any]]:
+        safe_limit = max(1, min(limit, 200))
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT id, occurred_at, tenant_id, company_id, actor_subject,
+                       target_email, event_type, detail_json AS detail
+                FROM public.inqilab_user_access_audit
+                WHERE tenant_id = %s AND company_id = %s
+                ORDER BY occurred_at DESC
+                LIMIT %s
+                """,
+                (str(tenant_id), company_id, safe_limit),
+            ).fetchall()
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                d = dict(r)
+                d["id"] = str(d["id"])
+                d["tenant_id"] = str(d["tenant_id"])
+                d["occurred_at"] = (
+                    d["occurred_at"].isoformat()
+                    if hasattr(d["occurred_at"], "isoformat")
+                    else d["occurred_at"]
+                )
+                out.append(d)
+            return out
 
 
 def create_user_access_router(
@@ -648,6 +917,49 @@ def create_user_access_router(
             subject=session.subject,
             tenant_id=str(session.tenant_id),
             detail={"target_email": target_email},
+        )
+        return _public_user_dto(updated)
+
+    @router.post("/invitations/accept")
+    def accept_invitation(
+        body: AcceptInvitationRequest,
+        request: Request,
+    ) -> dict[str, Any]:
+        """Complete single-use invitation acceptance & activate account without exposing secrets."""
+        token_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
+        rec = repository.get_by_invite_hash(token_hash)
+        if rec is None:
+            raise HTTPException(status_code=404, detail="Invalid or already-used invitation token")
+        if rec["status"] != "invited":
+            raise HTTPException(status_code=410, detail="Invitation is no longer active")
+        expires_at = rec.get("invite_expires_at")
+        if expires_at is not None:
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at <= datetime.now(timezone.utc):
+                raise HTTPException(status_code=410, detail="Invitation token has expired")
+
+        updated = repository.mark_invite_accepted(
+            tenant_id=rec["tenant_id"] if isinstance(rec["tenant_id"], UUID) else UUID(str(rec["tenant_id"])),
+            company_id=int(rec["company_id"]),
+            email=rec["email"],
+        )
+        assert updated is not None
+        repository.record_audit(
+            tenant_id=rec["tenant_id"] if isinstance(rec["tenant_id"], UUID) else UUID(str(rec["tenant_id"])),
+            company_id=int(rec["company_id"]),
+            actor_subject=rec["email"],
+            target_email=rec["email"],
+            event_type="inqilab_user_invite_accepted",
+            detail={"role_template": rec["role_template"]},
+        )
+        emit_audit_event(
+            event_type="inqilab_user_invite_accepted",
+            outcome="allow",
+            correlation_id=getattr(request.state, "correlation_id", str(uuid4())),
+            subject=rec["email"],
+            tenant_id=str(rec["tenant_id"]),
+            detail={"role_template": rec["role_template"]},
         )
         return _public_user_dto(updated)
 
