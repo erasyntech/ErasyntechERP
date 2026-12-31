@@ -4,9 +4,15 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { bffFetch } from "@/lib/bff-client";
 
+function readInitialToken(): string {
+  if (typeof window === "undefined") return "";
+  const hash = window.location.hash || "";
+  const params = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
+  return params.get("token")?.trim() ?? "";
+}
+
 export default function AcceptInvitationPage() {
-  const [token, setToken] = useState<string>("");
-  const [tokenChecked, setTokenChecked] = useState(false);
+  const [token, setToken] = useState<string>(readInitialToken);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -15,15 +21,10 @@ export default function AcceptInvitationPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const hash = window.location.hash || "";
-    const params = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
-    const extracted = params.get("token")?.trim() ?? "";
-    // Remove token fragment from address bar/history immediately after reading.
-    if (hash) {
+    // Remove token fragment from address bar/history immediately after mount.
+    if (window.location.hash) {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
     }
-    setToken(extracted);
-    setTokenChecked(true);
   }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -80,8 +81,6 @@ export default function AcceptInvitationPage() {
               Go to Sign In
             </Link>
           </div>
-        ) : !tokenChecked ? (
-          <p className="mt-5 text-sm text-[#6B7280]">Validating invitation link…</p>
         ) : !token ? (
           <div className="mt-5 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900">
             This invitation link is missing a valid token or has already been opened.
