@@ -142,7 +142,7 @@ def test_cms_persistence_across_restarts_revisions_locking_and_idempotency(
     disposable_cms_dsn: str,
 ) -> None:
     # 1. Service instance 1 creates page, media (explicit test scanner), translation, and stores idempotency
-    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN")
+    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN", storage_backend=_SHARED_STORAGE)
     png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
     media = svc1.upload_and_scan_media(
         filename="banner.png",
@@ -276,6 +276,31 @@ def test_cms_persistence_across_restarts_revisions_locking_and_idempotency(
     assert svc3.list_audit_events()["total"] >= 5
 
 
+class _FakeStorage:
+    """Dict-backed object storage with the BFF backend protocol shape."""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, tuple[bytes, str]] = {}
+
+    def verify_private_bucket(self) -> bool:
+        return True
+
+    def put_bytes(self, object_key: str, data: bytes, content_type: str) -> None:
+        self.objects[object_key] = (bytes(data), content_type)
+
+    def get_bytes(self, object_key: str) -> bytes:
+        return self.objects[object_key][0]
+
+    def create_signed_download_url(self, object_key: str, *, expires_in: int = 60) -> str:
+        return f"https://storage.test/{object_key}?expires_in={expires_in}"
+
+    def delete_object(self, object_key: str) -> None:
+        self.objects.pop(object_key, None)
+
+
+_SHARED_STORAGE = _FakeStorage()
+
+
 def _ensure_cms_schema(dsn: str) -> None:
     # Idempotent: safe whether or not the migration test has already run.
     with psycopg.connect(dsn, autocommit=True) as conn:
@@ -285,7 +310,7 @@ def _ensure_cms_schema(dsn: str) -> None:
 def test_cms_media_listing_persists_across_service_restart(disposable_cms_dsn: str) -> None:
     _ensure_cms_schema(disposable_cms_dsn)
     # Upload through the PostgreSQL-backed service, then list via a fresh instance.
-    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN")
+    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN", storage_backend=_SHARED_STORAGE)
     png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
     media = svc1.upload_and_scan_media(
         filename="list-check-banner.png",
@@ -322,17 +347,22 @@ def test_cms_media_listing_persists_across_service_restart(disposable_cms_dsn: s
     assert len(page["items"]) == 1
 
     # Fresh service instance against the same database still lists the asset.
-    svc2 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn))
+    svc2 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), storage_backend=_SHARED_STORAGE)
     relisted = svc2.list_media_assets(q="list-check")
     item2 = next((m for m in relisted["items"] if m["id"] == media["id"]), None)
     assert item2 is not None
     assert item2["filename"] == "list-check-banner.png"
     assert item2["alt_text_bn"] == "তালিকা ব্যানার"
+    # Real stored bytes round-trip through object storage after restart.
+    data, mime, _name = svc2.get_media_content_bytes(media["id"], public_only=True)
+    assert data == png_bytes
+    assert mime == "image/png"
+    assert svc2.get_media_dto(media["id"])["cdn_url"] == f"/api/v1/public/cms/media/{media['id']}/content"
 
 
 def test_cms_redirect_listing_persists_across_service_restart(disposable_cms_dsn: str) -> None:
     _ensure_cms_schema(disposable_cms_dsn)
-    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN")
+    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN", storage_backend=_SHARED_STORAGE)
 
     created = svc1.create_page(
         page_type="standard",
@@ -394,7 +424,7 @@ def test_cms_redirect_listing_persists_across_service_restart(disposable_cms_dsn
 
 def test_cms_revision_listing_persists_and_is_page_scoped(disposable_cms_dsn: str) -> None:
     _ensure_cms_schema(disposable_cms_dsn)
-    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN")
+    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN", storage_backend=_SHARED_STORAGE)
 
     page_a = svc1.create_page(
         page_type="standard",
@@ -454,7 +484,7 @@ def test_cms_revision_listing_persists_and_is_page_scoped(disposable_cms_dsn: st
 
 def test_cms2_module_methods_persist_across_service_restart(disposable_cms_dsn: str) -> None:
     _ensure_cms_schema(disposable_cms_dsn)
-    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN")
+    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN", storage_backend=_SHARED_STORAGE)
     png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
     media = svc1.upload_and_scan_media(
         filename="module-media.png",

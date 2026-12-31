@@ -209,6 +209,23 @@ def create_cms_router(
     ) -> dict[str, Any]:
         return cms_service.get_public_navigation(location)
 
+    @router.get("/api/v1/public/cms/media/{asset_id}/content")
+    def public_cms_media_content(asset_id: str) -> Response:
+        try:
+            data, mime, filename = cms_service.get_media_content_bytes(asset_id, public_only=True)
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Media storage unavailable") from exc
+        return Response(
+            content=data,
+            media_type=mime,
+            headers={
+                "Cache-Control": "public, max-age=60",
+                "Content-Disposition": f'inline; filename="{filename}"',
+            },
+        )
+
     @router.get("/api/v1/public/cms/media/{asset_id}")
     def public_cms_media(asset_id: str) -> dict[str, Any]:
         try:
@@ -649,6 +666,26 @@ def create_cms_router(
         _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_MEDIA_MANAGE)),
     ) -> dict[str, Any]:
         return cms_service.list_media_assets(offset=offset, limit=limit, q=q, visibility=visibility)
+
+    @router.get("/api/v1/admin/cms/media/{asset_id}/content")
+    def admin_cms_media_content(
+        asset_id: str,
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
+    ) -> Response:
+        try:
+            data, mime, filename = cms_service.get_media_content_bytes(asset_id, public_only=False)
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Media storage unavailable") from exc
+        return Response(
+            content=data,
+            media_type=mime,
+            headers={
+                "Cache-Control": "no-store, private",
+                "Content-Disposition": f'inline; filename="{filename}"',
+            },
+        )
 
     @router.get("/api/v1/admin/cms/pages/{page_id}/revisions")
     def admin_list_page_revisions(

@@ -420,10 +420,32 @@ def disposable_m1_pg_dsn():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+class _FakeObjectStorage:
+    def __init__(self) -> None:
+        self.objects: dict[str, tuple[bytes, str]] = {}
+
+    def verify_private_bucket(self) -> bool:
+        return True
+
+    def put_bytes(self, object_key: str, data: bytes, content_type: str) -> None:
+        self.objects[object_key] = (bytes(data), content_type)
+
+    def get_bytes(self, object_key: str) -> bytes:
+        return self.objects[object_key][0]
+
+    def create_signed_download_url(self, object_key: str, *, expires_in: int = 60) -> str:
+        return f"https://storage.test/{object_key}?expires_in={expires_in}"
+
+    def delete_object(self, object_key: str) -> None:
+        self.objects.pop(object_key, None)
+
+
 def test_cms_pg_backed_list_endpoints_with_persisted_data(disposable_m1_pg_dsn: str) -> None:
     cp = _FakeControlPlane()
     cms = CmsService(
-        repo=PostgresCmsRepository(disposable_m1_pg_dsn), scanner_fn=lambda _d, _m: "CLEAN"
+        repo=PostgresCmsRepository(disposable_m1_pg_dsn),
+        scanner_fn=lambda _d, _m: "CLEAN",
+        storage_backend=_FakeObjectStorage(),
     )
     app = create_bff_app(control_plane=cp, tryton=_FakeTrytonAdapter(), cms_service=cms)
 

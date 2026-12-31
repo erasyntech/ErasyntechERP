@@ -533,6 +533,7 @@ class PostgresCmsRepository:
         actor_id: str,
         actor_role: str,
         scanner_fn: Callable[[bytes, str], str] | None,
+        storage_backend: Any | None = None,
     ) -> dict[str, Any]:
         mime = _detect_magic_mime(payload, declared_mime)
         max_bytes = MAX_IMAGE_BYTES if mime in ALLOWED_IMAGE_MIMES else MAX_DOC_BYTES
@@ -618,7 +619,41 @@ class PostgresCmsRepository:
                 )
             raise CmsError("Media failed security scan and was rejected", 422, "media_rejected")
 
-        cdn_url = f"/media/clean/{asset_id}/{safe_name}" if visibility == "PUBLIC" else None
+        # Persist real bytes to object storage before promotion. No storage
+        # backend in PostgreSQL mode means no fabricated delivery URL: fail closed.
+        final_key = f"cms-media/{asset_id}/{safe_name}"
+        if storage_backend is None:
+            with self._connect() as conn, conn.transaction():
+                conn.execute("update cms_media_asset set scan_status = 'QUARANTINED' where id = %s", (asset_id,))
+                self._audit(
+                    conn,
+                    event_type="cms_media_storage_unavailable",
+                    actor_id=actor_id,
+                    actor_role=actor_role,
+                    entity_type="cms_media_asset",
+                    entity_id=asset_id,
+                    outcome="deny",
+                    detail={"reason": "storage_backend_not_configured"},
+                )
+            raise CmsError("Media object storage unavailable; asset quarantined", 503, "storage_unavailable")
+        try:
+            storage_backend.put_bytes(final_key, payload, mime)
+        except Exception as exc:
+            with self._connect() as conn, conn.transaction():
+                conn.execute("update cms_media_asset set scan_status = 'QUARANTINED' where id = %s", (asset_id,))
+                self._audit(
+                    conn,
+                    event_type="cms_media_storage_unavailable",
+                    actor_id=actor_id,
+                    actor_role=actor_role,
+                    entity_type="cms_media_asset",
+                    entity_id=asset_id,
+                    outcome="deny",
+                    detail={"reason": type(exc).__name__},
+                )
+            raise CmsError("Media object storage unavailable; asset quarantined", 503, "storage_unavailable") from exc
+
+        cdn_url = f"/api/v1/public/cms/media/{asset_id}/content" if visibility == "PUBLIC" else None
         with self._connect() as conn, conn.transaction():
             conn.execute(
                 """
@@ -629,7 +664,7 @@ class PostgresCmsRepository:
                        updated_at = now()
                  where id = %s
                 """,
-                (f"clean/{asset_id}/{safe_name}", cdn_url, asset_id),
+                (final_key, cdn_url, asset_id),
             )
             self._audit(
                 conn,
@@ -689,6 +724,25 @@ class PostgresCmsRepository:
             "is_deleted": bool(r["is_deleted"]),
         }
 
+    def get_media_content(
+        self, asset_id: str, *, public_only: bool, storage_backend: Any | None
+    ) -> tuple[bytes, str, str]:
+        with self._connect() as conn:
+            r = conn.execute("select * from cms_media_asset where id = %s", (asset_id,)).fetchone()
+        if not r or r["is_deleted"] or r["scan_status"] != "CLEAN":
+            raise CmsError("Media asset not found", 404, "not_found")
+        if public_only and r["visibility"] != "PUBLIC":
+            raise CmsError("Media asset is not publicly available", 404, "not_found")
+        if storage_backend is None:
+            raise CmsError("Media object storage unavailable", 503, "storage_unavailable")
+        if not str(r["storage_key"]).startswith("cms-media/"):
+            raise CmsError("Media asset not found", 404, "not_found")
+        try:
+            data = storage_backend.get_bytes(r["storage_key"])
+        except Exception as exc:
+            raise CmsError("Media asset not found", 404, "not_found") from exc
+        return data, r["mime_type"], r["filename_safe"]
+
     def _validate_referenced_media_clean(
         self, conn: psycopg.Connection[dict[str, Any]], rev_row: dict[str, Any]
     ) -> None:
@@ -704,7 +758,13 @@ class PostgresCmsRepository:
             asset_ids.add(str(tr["og_image_asset_id"]))
         for aid in asset_ids:
             m = conn.execute("select * from cms_media_asset where id = %s", (aid,)).fetchone()
-            if not m or m["scan_status"] != "CLEAN" or m["is_deleted"] or not str(m["alt_text_en"]).strip():
+            if (
+                not m
+                or m["scan_status"] != "CLEAN"
+                or m["is_deleted"]
+                or not str(m["alt_text_en"]).strip()
+                or not str(m["storage_key"]).startswith("cms-media/")
+            ):
                 raise CmsError(f"Referenced media asset {aid} is not CLEAN/publishable", 409, "media_not_clean")
 
     # ---- Workflow, Schedule, Emergency Unpublish & Restore ----

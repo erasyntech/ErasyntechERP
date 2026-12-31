@@ -121,8 +121,94 @@ def rollback_cms_migrations(
     return rolled_back
 
 
+ALLOWED_BLOCK_TYPES = frozenset(
+    {
+        "heading",
+        "paragraph",
+        "richtext",
+        "quote",
+        "button",
+        "image",
+        "list",
+        "hero",
+        "features",
+        "cards",
+        "statistics",
+        "testimonials",
+        "faq",
+        "announcement",
+        "pricing",
+        "site_settings",
+    }
+)
+
+_SITE_SETTING_KEYS = frozenset(
+    {
+        "site_name",
+        "tagline",
+        "primary_color",
+        "accent_color",
+        "logo_asset_id",
+        "favicon_asset_id",
+        "font_family",
+        "footer_text",
+    }
+)
+
+
+def _block_error(idx: int, message: str) -> CmsError:
+    return CmsError(f"Invalid block at index {idx}: {message}", 422, "validation_error")
+
+
+def _req_str(blk: dict[str, Any], field: str, idx: int, maxlen: int, *, required: bool = True) -> str:
+    val = blk.get(field)
+    if val is None:
+        if required:
+            raise _block_error(idx, f"'{field}' is required")
+        return ""
+    if not isinstance(val, str) or len(val) > maxlen:
+        raise _block_error(idx, f"'{field}' must be a string of at most {maxlen} characters")
+    return val
+
+
+def _opt_url(blk: dict[str, Any], field: str, idx: int) -> None:
+    val = blk.get(field)
+    if val in (None, ""):
+        return
+    if not isinstance(val, str) or not (
+        val.startswith("/") or val.startswith("https://") or val.startswith("http://")
+    ):
+        raise _block_error(idx, f"'{field}' must be a site-relative or http(s) URL")
+
+
+def _str_items(blk: dict[str, Any], field: str, idx: int, *, max_items: int, maxlen: int) -> list[str]:
+    val = blk.get(field)
+    if not isinstance(val, list) or len(val) > max_items:
+        raise _block_error(idx, f"'{field}' must be a list of at most {max_items} items")
+    for item in val:
+        if not isinstance(item, str) or len(item) > maxlen:
+            raise _block_error(idx, f"'{field}' items must be strings of at most {maxlen} characters")
+    return val
+
+
+def _dict_items(
+    blk: dict[str, Any], field: str, idx: int, *, max_items: int, str_fields: tuple[str, ...]
+) -> list[dict[str, Any]]:
+    val = blk.get(field)
+    if not isinstance(val, list) or len(val) > max_items:
+        raise _block_error(idx, f"'{field}' must be a list of at most {max_items} items")
+    for item in val:
+        if not isinstance(item, dict):
+            raise _block_error(idx, f"'{field}' items must be objects")
+        for f in str_fields:
+            v = item.get(f)
+            if v is not None and (not isinstance(v, str) or len(v) > 2000):
+                raise _block_error(idx, f"'{field}' item field '{f}' must be a short string")
+    return val
+
+
 def _sanitize_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Validate structured JSON blocks and reject inline script/event-handler XSS."""
+    """Validate typed CMS blocks (schema per type) and reject inline script/event-handler XSS."""
     for idx, blk in enumerate(blocks):
         if not isinstance(blk, dict) or not blk.get("type"):
             raise CmsError(f"Invalid block at index {idx}", 422, "validation_error")
@@ -133,6 +219,65 @@ def _sanitize_blocks(blocks: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 422,
                 "xss_rejected",
             )
+        btype = str(blk["type"]).lower()
+        if btype not in ALLOWED_BLOCK_TYPES:
+            raise _block_error(idx, f"unsupported block type '{btype}'")
+        if btype == "heading":
+            if not (_req_str(blk, "heading", idx, 300, required=False) or _req_str(blk, "text", idx, 300, required=False)):
+                raise _block_error(idx, "'heading' or 'text' is required")
+        elif btype in ("paragraph", "richtext"):
+            text = blk.get("text") if blk.get("text") is not None else blk.get("content")
+            if not isinstance(text, str) and text is not None:
+                raise _block_error(idx, "'text' must be a string")
+            if text is not None and len(text) > 20000:
+                raise _block_error(idx, "'text' exceeds 20000 characters")
+        elif btype == "quote":
+            _req_str(blk, "text", idx, 2000, required=False)
+            _req_str(blk, "content", idx, 2000, required=False)
+        elif btype == "button":
+            _req_str(blk, "label", idx, 120, required=False)
+            _opt_url(blk, "url", idx)
+            _opt_url(blk, "href", idx)
+        elif btype == "image":
+            _req_str(blk, "asset_id", idx, 80, required=False)
+            _opt_url(blk, "url", idx)
+            _req_str(blk, "alt", idx, 240, required=False)
+            if not blk.get("asset_id") and not blk.get("url"):
+                raise _block_error(idx, "image block requires 'asset_id' or 'url'")
+        elif btype == "list":
+            _str_items(blk, "items", idx, max_items=50, maxlen=500)
+        elif btype == "hero":
+            _req_str(blk, "title", idx, 200)
+            _req_str(blk, "subtitle", idx, 500, required=False)
+            _req_str(blk, "cta_label", idx, 120, required=False)
+            _opt_url(blk, "cta_url", idx)
+            _opt_url(blk, "image_url", idx)
+        elif btype in ("features", "cards"):
+            _dict_items(blk, "items", idx, max_items=12, str_fields=("title", "text", "icon"))
+        elif btype == "statistics":
+            _dict_items(blk, "items", idx, max_items=12, str_fields=("value", "label"))
+        elif btype == "testimonials":
+            _dict_items(blk, "items", idx, max_items=12, str_fields=("quote", "author"))
+        elif btype == "faq":
+            _dict_items(blk, "items", idx, max_items=50, str_fields=("question", "answer"))
+        elif btype == "announcement":
+            _req_str(blk, "text", idx, 500)
+            _req_str(blk, "link_label", idx, 120, required=False)
+            _opt_url(blk, "link_url", idx)
+        elif btype == "pricing":
+            tiers = _dict_items(blk, "tiers", idx, max_items=6, str_fields=("name", "price", "cta_label", "cta_url"))
+            for tier in tiers:
+                _str_items(tier, "features", idx, max_items=20, maxlen=200)
+        elif btype == "site_settings":
+            settings = blk.get("settings")
+            if not isinstance(settings, dict):
+                raise _block_error(idx, "'settings' object is required")
+            unknown = set(settings) - _SITE_SETTING_KEYS
+            if unknown:
+                raise _block_error(idx, f"unknown site setting keys: {sorted(unknown)}")
+            for v in settings.values():
+                if not isinstance(v, str) or len(v) > 500:
+                    raise _block_error(idx, "site setting values must be strings of at most 500 characters")
     return list(blocks)
 
 
@@ -219,6 +364,7 @@ class CmsMediaRecord:
     exif_stripped: bool = False
     is_deleted: bool = False
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    payload: bytes | None = None
 
 
 @dataclass
@@ -255,8 +401,10 @@ class CmsService:
         repo: Any | None = None,
         scanner_fn: Callable[[bytes, str], str] | None = None,
         revalidate_fn: Callable[[list[str]], bool] | None = None,
+        storage_backend: Any | None = None,
     ) -> None:
         self._repo = repo
+        self._storage_backend = storage_backend
         self.pages: dict[str, CmsPageRecord] = {}
         self.revisions: dict[str, CmsRevisionRecord] = {}
         self.translations: dict[tuple[str, str], CmsTranslationRecord] = {}
@@ -749,6 +897,7 @@ class CmsService:
                 actor_id=actor_id,
                 actor_role=actor_role,
                 scanner_fn=self._scanner_fn,
+                storage_backend=self._storage_backend,
             )
         mime = _detect_magic_mime(payload, declared_mime)
         max_bytes = MAX_IMAGE_BYTES if mime in ALLOWED_IMAGE_MIMES else MAX_DOC_BYTES
@@ -822,11 +971,31 @@ class CmsService:
             )
             raise CmsError("Media failed security scan and was rejected", 422, "media_rejected")
 
-        # Promote to CLEAN prefix and mark EXIF stripped for images
+        # Promote to CLEAN: persist real bytes (object storage when configured,
+        # record payload in-memory otherwise) — never fabricate a delivery URL.
+        final_key = f"cms-media/{asset_id}/{safe_name}"
+        if self._storage_backend is not None:
+            try:
+                self._storage_backend.put_bytes(final_key, payload, mime)
+            except Exception as exc:
+                rec.scan_status = "QUARANTINED"
+                self._audit(
+                    event_type="cms_media_storage_unavailable",
+                    actor_id=actor_id,
+                    actor_role=actor_role,
+                    entity_type="cms_media_asset",
+                    entity_id=asset_id,
+                    outcome="deny",
+                    detail={"reason": type(exc).__name__},
+                )
+                raise CmsError(
+                    "Media object storage unavailable; asset quarantined", 503, "storage_unavailable"
+                ) from exc
         rec.scan_status = "CLEAN"
         rec.exif_stripped = mime in ALLOWED_IMAGE_MIMES
-        rec.storage_key = f"clean/{asset_id}/{safe_name}"
-        rec.cdn_url = f"/media/clean/{asset_id}/{safe_name}" if visibility == "PUBLIC" else None
+        rec.storage_key = final_key
+        rec.payload = payload
+        rec.cdn_url = f"/api/v1/public/cms/media/{asset_id}/content" if visibility == "PUBLIC" else None
         self._audit(
             event_type="cms_media_promoted",
             actor_id=actor_id,
@@ -887,6 +1056,26 @@ class CmsService:
             raise CmsError("Media asset is not publicly available", 404, "not_found")
         return dto
 
+    def get_media_content_bytes(
+        self, asset_id: str, *, public_only: bool
+    ) -> tuple[bytes, str, str]:
+        """Return (bytes, mime_type, filename_safe) for stored CLEAN media.
+
+        Public delivery additionally requires PUBLIC visibility. Objects are
+        read from the configured object-storage backend (PostgreSQL mode) or
+        the in-memory record payload (test/dev mode) — never fabricated.
+        """
+        if self._repo is not None:
+            return self._repo.get_media_content(
+                asset_id, public_only=public_only, storage_backend=self._storage_backend
+            )
+        rec = self.media.get(asset_id)
+        if not rec or rec.is_deleted or rec.scan_status != "CLEAN" or rec.payload is None:
+            raise CmsError("Media asset not found", 404, "not_found")
+        if public_only and rec.visibility != "PUBLIC":
+            raise CmsError("Media asset is not publicly available", 404, "not_found")
+        return rec.payload, rec.mime_type, rec.filename_safe
+
     def _validate_referenced_media_clean(self, rev: CmsRevisionRecord) -> None:
         """Dual-boundary SEC-03 check: block approval/publish if any linked media is not CLEAN."""
         asset_ids: set[str] = set()
@@ -899,7 +1088,13 @@ class CmsService:
                 asset_ids.add(tr.og_image_asset_id)
         for aid in asset_ids:
             m = self.media.get(aid)
-            if not m or m.scan_status != "CLEAN" or m.is_deleted or not m.alt_text_en:
+            if (
+                not m
+                or m.scan_status != "CLEAN"
+                or m.is_deleted
+                or not m.alt_text_en
+                or m.payload is None
+            ):
                 raise CmsError(
                     f"Referenced media asset {aid} is not CLEAN/publishable",
                     409,
