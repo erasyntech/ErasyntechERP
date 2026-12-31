@@ -3955,12 +3955,57 @@ def create_bff_app(
         if control_dsn and os.environ.get("ERASYNTECH_ENV", "").lower() in {"preview", "staging", "production"}
         else InMemoryUserAccessRepository()
     )
+    def _real_tryton_provisioner(
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        tryton_login: str,
+        display_name: str,
+        password: str,
+        group_name: str,
+    ) -> int:
+        from erasyntech_control.resolution import AuthenticatedPrincipal
+
+        principal = AuthenticatedPrincipal(
+            subject=tryton_login, tenant_ids=frozenset({tenant_id})
+        )
+        db_name = control_plane.resolve_tenant_db(principal, tenant_id)
+        from trytond.pool import Pool
+        from trytond.transaction import Transaction
+
+        with Transaction().start(db_name, 0, readonly=False) as tx:
+            pool = Pool()
+            User = pool.get("res.user")
+            Group = pool.get("res.group")
+            groups = Group.search([("name", "=", group_name)])
+            if not groups:
+                raise RuntimeError(f"Required Tryton group not found: {group_name}")
+            existing = User.search([("login", "=", tryton_login)])
+            if existing:
+                raise ValueError(f"Tryton login already exists: {tryton_login}")
+            (user,) = User.create(
+                [
+                    {
+                        "name": display_name,
+                        "login": tryton_login,
+                        "password": password,
+                        "active": True,
+                        "companies": [("add", [company_id])],
+                        "company": company_id,
+                        "groups": [("add", [groups[0].id])],
+                    }
+                ]
+            )
+            tx.commit()
+            return int(user.id)
+
     app.state.user_access_repository = user_access_repo
     app.include_router(
         create_user_access_router(
             repository=user_access_repo,
             sessions=sessions,
             require_authenticated_session=require_authenticated_session,
+            tryton_provisioner=_real_tryton_provisioner,
         )
     )
 
