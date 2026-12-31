@@ -1411,7 +1411,7 @@ class PostgresCmsRepository:
         params: list[Any] = []
         if q and q.strip():
             like = f"%{q.strip()}%"
-            clauses.append("(filename ilike %s or alt_text_en ilike %s or alt_text_bn ilike %s)")
+            clauses.append("(filename_safe ilike %s or alt_text_en ilike %s or alt_text_bn ilike %s)")
             params.extend([like, like, like])
         if visibility and visibility.strip():
             clauses.append("visibility = %s")
@@ -1420,7 +1420,7 @@ class PostgresCmsRepository:
         with self._connect() as conn:
             total = conn.execute(f"select count(*) as c from cms_media_asset {where}", params).fetchone()["c"]
             rows = conn.execute(
-                f"select id, filename, mime_type, byte_size, alt_text_en, alt_text_bn, visibility, scan_status, created_at "
+                f"select id, filename_safe as filename, mime_type, byte_size, alt_text_en, alt_text_bn, visibility, scan_status, created_at "
                 f"from cms_media_asset {where} order by created_at desc offset %s limit %s",
                 [*params, offset, limit],
             ).fetchall()
@@ -1473,7 +1473,7 @@ class PostgresCmsRepository:
         with self._connect() as conn:
             total = conn.execute("select count(*) as c from cms_slug_redirect").fetchone()["c"]
             rows = conn.execute(
-                "select id, from_slug, to_slug, status_code, created_at "
+                "select id, old_slug as from_slug, new_slug as to_slug, status_code, created_at "
                 "from cms_slug_redirect order by created_at desc offset %s limit %s",
                 (offset, limit),
             ).fetchall()

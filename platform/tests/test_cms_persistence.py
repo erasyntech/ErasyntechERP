@@ -274,3 +274,179 @@ def test_cms_persistence_across_restarts_revisions_locking_and_idempotency(
     )
     assert restored["status"] == "DRAFT"
     assert svc3.list_audit_events()["total"] >= 5
+
+
+def _ensure_cms_schema(dsn: str) -> None:
+    # Idempotent: safe whether or not the migration test has already run.
+    with psycopg.connect(dsn, autocommit=True) as conn:
+        apply_cms_migrations(conn)
+
+
+def test_cms_media_listing_persists_across_service_restart(disposable_cms_dsn: str) -> None:
+    _ensure_cms_schema(disposable_cms_dsn)
+    # Upload through the PostgreSQL-backed service, then list via a fresh instance.
+    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN")
+    png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    media = svc1.upload_and_scan_media(
+        filename="list-check-banner.png",
+        declared_mime="image/png",
+        payload=png_bytes,
+        alt_text_en="List Check Banner",
+        alt_text_bn="তালিকা ব্যানার",
+        actor_id="author1",
+        actor_role="cms_author",
+    )
+    assert media["scan_status"] == "CLEAN"
+
+    listed = svc1.list_media_assets()
+    item = next((m for m in listed["items"] if m["id"] == media["id"]), None)
+    assert item is not None
+    assert item["filename"] == "list-check-banner.png"
+    assert item["mime_type"] == "image/png"
+    assert item["byte_size"] == len(png_bytes)
+    assert item["visibility"] == "PUBLIC"
+    assert item["scan_status"] == "CLEAN"
+    assert item["alt_text_en"] == "List Check Banner"
+
+    # Search filter exercises the filename_safe ILIKE clause.
+    searched = svc1.list_media_assets(q="list-check")
+    assert any(m["id"] == media["id"] for m in searched["items"])
+    public_only = svc1.list_media_assets(visibility="PUBLIC")
+    assert any(m["id"] == media["id"] for m in public_only["items"])
+    admin_only = svc1.list_media_assets(visibility="ADMIN_ONLY")
+    assert all(m["id"] != media["id"] for m in admin_only["items"])
+
+    # Pagination contract is preserved.
+    page = svc1.list_media_assets(offset=0, limit=1)
+    assert page["total"] >= 1
+    assert len(page["items"]) == 1
+
+    # Fresh service instance against the same database still lists the asset.
+    svc2 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn))
+    relisted = svc2.list_media_assets(q="list-check")
+    item2 = next((m for m in relisted["items"] if m["id"] == media["id"]), None)
+    assert item2 is not None
+    assert item2["filename"] == "list-check-banner.png"
+    assert item2["alt_text_bn"] == "তালিকা ব্যানার"
+
+
+def test_cms_redirect_listing_persists_across_service_restart(disposable_cms_dsn: str) -> None:
+    _ensure_cms_schema(disposable_cms_dsn)
+    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN")
+
+    created = svc1.create_page(
+        page_type="standard",
+        slug="redirect-old-slug",
+        title_en="Redirect Old",
+        blocks=[{"type": "paragraph", "text": "Version one"}],
+        actor_id="author1",
+        actor_role="cms_author",
+    )
+    pid = created["id"]
+    svc1.submit_for_review(page_id=pid, actor_id="author1", actor_role="cms_author")
+    svc1.approve_page(page_id=pid, actor_id="reviewer1", actor_role="cms_reviewer")
+    svc1.publish_page(page_id=pid, actor_id="publisher1", actor_role="cms_publisher")
+
+    # New revision with a changed en-US localized slug, then the full workflow again.
+    current_version = svc1.get_admin_page(pid)["version"]
+    updated = svc1.update_page(
+        page_id=pid,
+        expected_version=current_version,
+        blocks=[{"type": "paragraph", "text": "Version two"}],
+        change_summary="Slug change",
+        actor_id="author1",
+        actor_role="cms_author",
+    )
+    rev2_id = updated["current_revision_id"]
+    svc1.upsert_translation(
+        revision_id=rev2_id,
+        locale="en-US",
+        title="Redirect New",
+        localized_slug="redirect-new-slug",
+        blocks_localized=[{"type": "paragraph", "text": "Version two"}],
+        seo_title="Redirect New",
+        seo_description="Version two",
+        actor_id="author1",
+    )
+    svc1.submit_for_review(page_id=pid, actor_id="author1", actor_role="cms_author")
+    svc1.approve_page(page_id=pid, actor_id="reviewer1", actor_role="cms_reviewer")
+    svc1.publish_page(page_id=pid, actor_id="publisher1", actor_role="cms_publisher")
+
+    redirects = svc1.list_slug_redirects()
+    match = next(
+        (r for r in redirects["items"] if r["from_slug"] == "redirect-old-slug"),
+        None,
+    )
+    assert match is not None
+    assert match["to_slug"] == "redirect-new-slug"
+    assert match["status_code"] == 308
+
+    # Fresh service instance against the same database still lists the redirect.
+    svc2 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn))
+    relisted = svc2.list_slug_redirects()
+    match2 = next(
+        (r for r in relisted["items"] if r["from_slug"] == "redirect-old-slug"),
+        None,
+    )
+    assert match2 is not None
+    assert match2["to_slug"] == "redirect-new-slug"
+
+
+def test_cms_revision_listing_persists_and_is_page_scoped(disposable_cms_dsn: str) -> None:
+    _ensure_cms_schema(disposable_cms_dsn)
+    svc1 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn), scanner_fn=lambda _d, _m: "CLEAN")
+
+    page_a = svc1.create_page(
+        page_type="standard",
+        slug="rev-scope-a",
+        title_en="Revision Scope A",
+        blocks=[{"type": "paragraph", "text": "A1"}],
+        actor_id="author1",
+        actor_role="cms_author",
+    )
+    pid_a = page_a["id"]
+    for text in ("A2", "A3"):
+        version = svc1.get_admin_page(pid_a)["version"]
+        svc1.update_page(
+            page_id=pid_a,
+            expected_version=version,
+            blocks=[{"type": "paragraph", "text": text}],
+            change_summary=f"Update {text}",
+            actor_id="author1",
+            actor_role="cms_author",
+        )
+
+    page_b = svc1.create_page(
+        page_type="standard",
+        slug="rev-scope-b",
+        title_en="Revision Scope B",
+        blocks=[{"type": "paragraph", "text": "B1"}],
+        actor_id="author1",
+        actor_role="cms_author",
+    )
+    pid_b = page_b["id"]
+
+    listed_a = svc1.list_page_revisions(page_id=pid_a)
+    assert listed_a["total"] == 3
+    assert {r["revision_number"] for r in listed_a["items"]} == {1, 2, 3}
+    assert all(r["page_id"] == pid_a for r in listed_a["items"])
+
+    listed_b = svc1.list_page_revisions(page_id=pid_b)
+    assert listed_b["total"] == 1
+    assert all(r["page_id"] == pid_b for r in listed_b["items"])
+
+    # Pagination stays page-scoped.
+    tail = svc1.list_page_revisions(page_id=pid_a, offset=2, limit=2)
+    assert tail["total"] == 3
+    assert len(tail["items"]) == 1
+    assert tail["items"][0]["revision_number"] == 1
+
+    # Fresh service instance against the same database still lists page A's revisions.
+    svc2 = CmsService(repo=PostgresCmsRepository(disposable_cms_dsn))
+    relisted = svc2.list_page_revisions(page_id=pid_a)
+    assert relisted["total"] == 3
+    assert all(r["page_id"] == pid_a for r in relisted["items"])
+
+    # Unknown page is a 404, not an empty in-memory result.
+    with pytest.raises(CmsError, match="not found"):
+        svc2.list_page_revisions(page_id="00000000-0000-0000-0000-000000000000")

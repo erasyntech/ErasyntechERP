@@ -4,11 +4,19 @@ from __future__ import annotations
 
 import base64
 from datetime import datetime, timedelta, timezone
+import os
 from pathlib import Path
+import shutil
+import socket
+import subprocess
 import sys
+import tempfile
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
+import psycopg
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -22,7 +30,8 @@ from erasyntech_bff.platform_permissions import (  # noqa: E402
     resolve_platform_permissions,
 )
 from erasyntech_bff.tryton_adapter import TrytonAdapter  # noqa: E402
-from erasyntech_control.cms import CmsError, CmsService  # noqa: E402
+from erasyntech_control.cms import CmsError, CmsService, apply_cms_migrations  # noqa: E402
+from erasyntech_control.cms_repository import PostgresCmsRepository  # noqa: E402
 
 
 class _FakeTrytonAdapter:
@@ -303,3 +312,243 @@ def test_media_security_and_preview_tokens_and_scheduler() -> None:
     jobs = cms.run_due_scheduled_jobs()
     assert jobs and jobs[0]["status"] == "SUCCEEDED"
     assert cms.get_public_page(slug="sched")["title"] == "Scheduled"
+
+
+def _free_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return int(s.getsockname()[1])
+
+
+@pytest.fixture(scope="module")
+def disposable_m1_pg_dsn():
+    env_admin_dsn = (os.environ.get("ERASYNTECH_TEST_PG_DSN") or "").strip()
+    if env_admin_dsn:
+        db_name = f"erasyntech_cms_m1_{uuid4().hex[:8]}"
+        admin = psycopg.connect(env_admin_dsn, autocommit=True, connect_timeout=5)
+        try:
+            admin.execute(sql.SQL("create database {}").format(sql.Identifier(db_name)))
+            dsn = make_conninfo(env_admin_dsn, dbname=db_name)
+            with psycopg.connect(dsn, autocommit=True, connect_timeout=5) as conn:
+                apply_cms_migrations(conn)
+            yield dsn
+        finally:
+            admin.execute(
+                sql.SQL("drop database if exists {} with (force)").format(sql.Identifier(db_name))
+            )
+            admin.close()
+        return
+
+    pg_bin = None
+    for candidate in (
+        Path(r"C:\Program Files\PostgreSQL\18\bin"),
+        Path(shutil.which("initdb.exe") or "").parent,
+        Path("/usr/lib/postgresql/18/bin"),
+        Path("/usr/lib/postgresql/17/bin"),
+        Path("/usr/lib/postgresql/16/bin"),
+    ):
+        if (candidate / "initdb.exe").exists() or (candidate / "initdb").exists():
+            pg_bin = candidate
+            break
+    if pg_bin is None:
+        pytest.skip("PostgreSQL binaries (initdb, pg_ctl) not available")
+
+    initdb_name = "initdb.exe" if (pg_bin / "initdb.exe").exists() else "initdb"
+    pg_ctl_name = "pg_ctl.exe" if (pg_bin / "pg_ctl.exe").exists() else "pg_ctl"
+    tmp = Path(tempfile.mkdtemp(prefix="erasyntech_cms_m1_pg_"))
+    pgdata = tmp / "pgdata"
+    port = _free_port()
+    started = False
+    try:
+        initdb_log = tmp / "initdb.log"
+        with initdb_log.open("w", encoding="utf-8") as log_fh:
+            subprocess.run(
+                [
+                    str(pg_bin / initdb_name),
+                    "-D",
+                    str(pgdata),
+                    "-U",
+                    "postgres",
+                    "-A",
+                    "trust",
+                    "--encoding=UTF8",
+                    "--locale=C",
+                    "--no-sync",
+                ],
+                check=True,
+                stdin=subprocess.DEVNULL,
+                stdout=log_fh,
+                stderr=subprocess.STDOUT,
+                timeout=60,
+            )
+        with (pgdata / "postgresql.conf").open("a", encoding="utf-8") as fh:
+            extra = (
+                f"\nport = {port}\n"
+                "listen_addresses = '127.0.0.1'\n"
+                "timezone = 'UTC'\n"
+                "fsync = off\n"
+                "synchronous_commit = off\n"
+                "full_page_writes = off\n"
+            )
+            if not sys.platform.startswith("win"):
+                extra += f"unix_socket_directories = '{tmp.as_posix()}'\n"
+            fh.write(extra)
+        subprocess.run(
+            [str(pg_bin / pg_ctl_name), "-D", str(pgdata), "-l", str(tmp / "pg.log"), "start"],
+            check=True,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+        )
+        started = True
+        admin_dsn = f"host=127.0.0.1 port={port} dbname=postgres user=postgres"
+        with psycopg.connect(admin_dsn, autocommit=True) as conn:
+            conn.execute("create database erasyntech_cms_m1")
+        dsn = f"host=127.0.0.1 port={port} dbname=erasyntech_cms_m1 user=postgres"
+        with psycopg.connect(dsn, autocommit=True) as conn:
+            apply_cms_migrations(conn)
+        yield dsn
+    finally:
+        if started:
+            subprocess.run(
+                [str(pg_bin / pg_ctl_name), "-D", str(pgdata), "stop", "-m", "immediate"],
+                check=False,
+                capture_output=True,
+                timeout=30,
+            )
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_cms_pg_backed_list_endpoints_with_persisted_data(disposable_m1_pg_dsn: str) -> None:
+    cp = _FakeControlPlane()
+    cms = CmsService(
+        repo=PostgresCmsRepository(disposable_m1_pg_dsn), scanner_fn=lambda _d, _m: "CLEAN"
+    )
+    app = create_bff_app(control_plane=cp, tryton=_FakeTrytonAdapter(), cms_service=cms)
+
+    author = TestClient(app)
+    a_csrf = _login(author, "author@erasyntech.test")
+    editor = TestClient(app)
+    e_csrf = _login(editor, "editor@erasyntech.test")
+    reviewer = TestClient(app)
+    r_csrf = _login(reviewer, "reviewer@erasyntech.test")
+    publisher = TestClient(app)
+    p_csrf = _login(publisher, "publisher@erasyntech.test")
+    tenant = TestClient(app)
+    _login(tenant, "tenant@erasyntech.test")
+    anon = TestClient(app)
+
+    # Persist a media asset through the real upload endpoint (editor: upload + manage).
+    png_bytes = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    uploaded = editor.post(
+        "/api/v1/admin/cms/media",
+        headers={"X-CSRF-Token": e_csrf},
+        json={
+            "filename": "pg-list-hero.png",
+            "declared_mime": "image/png",
+            "content_base64": base64.b64encode(png_bytes).decode("ascii"),
+            "alt_text_en": "PG List Hero",
+            "visibility": "PUBLIC",
+        },
+    )
+    assert uploaded.status_code == 201
+    media_id = uploaded.json()["id"]
+
+    # Create + publish v1, then update with a changed slug and publish v2 (creates redirect).
+    created = author.post(
+        "/api/v1/admin/cms/pages",
+        headers={"X-CSRF-Token": a_csrf},
+        json={
+            "page_type": "standard",
+            "slug": "pg-list-page",
+            "title_en": "PG List Page",
+            "blocks": [{"type": "paragraph", "text": "Version one"}],
+        },
+    )
+    assert created.status_code == 201
+    pid = created.json()["id"]
+    assert author.post(f"/api/v1/admin/cms/pages/{pid}/submit-review", headers={"X-CSRF-Token": a_csrf}).status_code == 200
+    assert reviewer.post(f"/api/v1/admin/cms/pages/{pid}/approve", headers={"X-CSRF-Token": r_csrf}).status_code == 200
+    assert publisher.post(f"/api/v1/admin/cms/pages/{pid}/publish", headers={"X-CSRF-Token": p_csrf}).status_code == 200
+
+    pages = author.get("/api/v1/admin/cms/pages?offset=0&limit=25").json()["items"]
+    version = next(p["version"] for p in pages if p["id"] == pid)
+    updated = author.put(
+        f"/api/v1/admin/cms/pages/{pid}",
+        headers={"X-CSRF-Token": a_csrf},
+        json={
+            "expected_version": version,
+            "blocks": [{"type": "paragraph", "text": "Version two"}],
+            "change_summary": "Slug change",
+        },
+    )
+    assert updated.status_code == 200
+    rev2_id = updated.json()["current_revision_id"]
+    translated = author.put(
+        f"/api/v1/admin/cms/revisions/{rev2_id}/translations",
+        headers={"X-CSRF-Token": a_csrf},
+        json={
+            "locale": "en-US",
+            "title": "PG List Page New",
+            "localized_slug": "pg-list-page-new",
+            "blocks_localized": [{"type": "paragraph", "text": "Version two"}],
+            "seo_title": "PG List Page New",
+            "seo_description": "Version two",
+        },
+    )
+    assert translated.status_code == 200
+    assert author.post(f"/api/v1/admin/cms/pages/{pid}/submit-review", headers={"X-CSRF-Token": a_csrf}).status_code == 200
+    assert reviewer.post(f"/api/v1/admin/cms/pages/{pid}/approve", headers={"X-CSRF-Token": r_csrf}).status_code == 200
+    assert publisher.post(f"/api/v1/admin/cms/pages/{pid}/publish", headers={"X-CSRF-Token": p_csrf}).status_code == 200
+
+    # Fresh app + service over the same PostgreSQL database (in-memory state is empty).
+    cms2 = CmsService(repo=PostgresCmsRepository(disposable_m1_pg_dsn))
+    app2 = create_bff_app(control_plane=cp, tryton=_FakeTrytonAdapter(), cms_service=cms2)
+    editor2 = TestClient(app2)
+    _login(editor2, "editor@erasyntech.test")
+    author2 = TestClient(app2)
+    _login(author2, "author@erasyntech.test")
+    tenant2 = TestClient(app2)
+    _login(tenant2, "tenant@erasyntech.test")
+    anon2 = TestClient(app2)
+
+    # Media: persisted asset visible to a manage-permitted role, incl. search filter.
+    media_res = editor2.get("/api/v1/admin/cms/media?offset=0&limit=25")
+    assert media_res.status_code == 200
+    item = next((m for m in media_res.json()["items"] if m["id"] == media_id), None)
+    assert item is not None
+    assert item["filename"] == "pg-list-hero.png"
+    assert item["visibility"] == "PUBLIC"
+    searched = editor2.get("/api/v1/admin/cms/media?q=pg-list")
+    assert searched.status_code == 200
+    assert any(m["id"] == media_id for m in searched.json()["items"])
+    # Author lacks cms:media:manage (existing mapping preserved); anon/tenant denied.
+    assert author2.get("/api/v1/admin/cms/media").status_code == 403
+    assert tenant2.get("/api/v1/admin/cms/media").status_code == 403
+    assert anon2.get("/api/v1/admin/cms/media").status_code == 401
+
+    # Redirects: persisted old->new slug mapping.
+    redirects_res = author2.get("/api/v1/admin/cms/redirects?offset=0&limit=25")
+    assert redirects_res.status_code == 200
+    match = next(
+        (r for r in redirects_res.json()["items"] if r["from_slug"] == "pg-list-page"),
+        None,
+    )
+    assert match is not None
+    assert match["to_slug"] == "pg-list-page-new"
+    assert anon2.get("/api/v1/admin/cms/redirects").status_code == 401
+    assert tenant2.get("/api/v1/admin/cms/redirects").status_code == 403
+
+    # Revisions: persisted, page-scoped, paginated; unknown page is 404.
+    revs_res = author2.get(f"/api/v1/admin/cms/pages/{pid}/revisions?offset=0&limit=25")
+    assert revs_res.status_code == 200
+    revs = revs_res.json()
+    assert revs["total"] == 2
+    assert all(r["page_id"] == pid for r in revs["items"])
+    first_page = author2.get(f"/api/v1/admin/cms/pages/{pid}/revisions?offset=0&limit=1").json()
+    assert first_page["total"] == 2
+    assert len(first_page["items"]) == 1
+    assert author2.get(f"/api/v1/admin/cms/pages/{uuid4()}/revisions").status_code == 404
+    assert anon2.get(f"/api/v1/admin/cms/pages/{pid}/revisions").status_code == 401
+    assert tenant2.get(f"/api/v1/admin/cms/pages/{pid}/revisions").status_code == 403
