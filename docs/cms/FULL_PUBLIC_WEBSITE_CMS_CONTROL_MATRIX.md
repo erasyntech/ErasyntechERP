@@ -63,6 +63,12 @@ Legend: **CMS** = editable via CMS admin (published content wins). **Protected**
 
 (Updated after this slice: register now has a CMS intro slot; header CTA labels/links and footer headings/copyright are theme-settings editable.)
 
+Additional phase-2 controls (this branch, local):
+- Header: CMS-consumable `header_config_json` (layout, logo_position, logo_size sm/md/lg, sticky, show_sign_in/get_started/locale_switcher/theme_toggle, mobile_nav_enabled). Admin editor in Theme & Branding.
+- Footer: CMS-consumable `footer_config_json` (layout 3col/4col, columns[] with locale headings + links[visible/url/label_en/bn], social_links[], contact email/phone/address_en/bn). Rendered by PublicShell with safe fallback to default footer.
+- Navigation: `public_header`/`public_footer` remain CMS-managed; nav visibility respects `visible !== false`.
+- Bootstrap: admin-assisted "Bootstrap missing default content" action creates missing draft pages/locales + nav drafts via existing CMS APIs (no migration, no auto-seed). Publishing still requires normal four-eyes workflow.
+
 
 1. **Hardcoded fallback remains source-coded** for home/about/products/marketplace/pricing/contact/onboarding/legal/register intro. Published CMS overrides work, but default visible content is still in TSX/demo-data until seeded/published via CMS. A no-migration bootstrap/default-content seeding mechanism (admin-triggered, separately approved for data seeding) or full removal of fallback copy requires a product decision.
 2. **Footer default link groups/structure** are not fully CMS-editable as structured data (only headings/text/extra footer nav items are). Header/footer layout variants/responsive breakpoint controls are not exposed as full layout builder controls.

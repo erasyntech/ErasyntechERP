@@ -175,6 +175,8 @@ export function CmsAdminClient({
     footer_workspaces_heading: "",
     footer_account_heading: "",
     copyright_text: "",
+    header_config_json: "",
+    footer_config_json: "",
   });
   // Navigation / Header & Footer (modules 5-6)
   const [navLocation, setNavLocation] = useState("public_header");
@@ -519,6 +521,51 @@ export function CmsAdminClient({
     }
   };
 
+  const bootstrapDefaultContent = async () => {
+    if (!window.confirm("Create missing default CMS draft pages/navigation from built-in templates? Existing pages will not be overwritten.")) return;
+    try {
+      setError("");
+      setNavStatus("Bootstrapping default CMS content (drafts)...");
+      const { DEFAULT_PUBLIC_PAGES, DEFAULT_HEADER_NAV, DEFAULT_FOOTER_NAV } = await import("@/lib/cms-default-content");
+      const existingSlugs = new Set(pages.map((p) => p.slug));
+      let created = 0;
+      for (const def of DEFAULT_PUBLIC_PAGES) {
+        if (existingSlugs.has(def.slug)) continue;
+        const createdPage = await bffApi.cms.createPage({
+          page_type: def.page_type,
+          slug: def.slug,
+          title_en: def.title_en,
+          seo_title_en: def.seo_title_en,
+          seo_description_en: def.seo_description_en,
+          blocks: def.blocks_en,
+        });
+        if (createdPage.current_revision_id) {
+          try {
+            await bffApi.cms.upsertTranslation(createdPage.current_revision_id, {
+              locale: "bn-BD",
+              title: def.title_bn,
+              localized_slug: def.slug,
+              excerpt: def.excerpt_bn ?? "",
+              seo_title: def.seo_title_bn ?? "",
+              seo_description: def.seo_description_bn ?? "",
+              blocks: def.blocks_bn,
+            });
+          } catch {
+            /* EN draft was created; BN translation can be completed in admin */
+          }
+        }
+        created += 1;
+      }
+      // Bootstrap navigation draft (publish still requires normal workflow)
+      try { await bffApi.cms.upsertNavigation("public_header", DEFAULT_HEADER_NAV as unknown as Array<Record<string, unknown>>, false); } catch { /* nav may already be managed */ }
+      try { await bffApi.cms.upsertNavigation("public_footer", DEFAULT_FOOTER_NAV as unknown as Array<Record<string, unknown>>, false); } catch { /* nav may already be managed */ }
+      await loadAll();
+      setNavStatus(`Bootstrap complete. Created ${created} draft page(s). Review and publish through normal workflow.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Bootstrap failed");
+    }
+  };
+
   const loadThemeSettings = useCallback(async () => {
     try {
       const themePage = pages.find((p) => p.slug === THEME_SLUG);
@@ -542,6 +589,8 @@ export function CmsAdminClient({
         footer_workspaces_heading: String(s.footer_workspaces_heading ?? ""),
         footer_account_heading: String(s.footer_account_heading ?? ""),
         copyright_text: String(s.copyright_text ?? ""),
+        header_config_json: String(s.header_config_json ?? ""),
+        footer_config_json: String(s.footer_config_json ?? ""),
       });
     } catch {
       /* theme settings are optional; defaults remain */
@@ -942,6 +991,17 @@ export function CmsAdminClient({
 
       {activeTab === "pages" && (
         <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Bootstrap Default Public Content (Admin-assisted)</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 text-sm text-slate-600 dark:text-slate-300">
+              <p>Creates missing default draft pages/locales/navigation from built-in templates using existing CMS APIs. No DB migration/auto-seed; review and publish through normal workflow.</p>
+              <Button size="sm" variant="outline" onClick={() => void bootstrapDefaultContent()} disabled={!canWriteDraft}>
+                Bootstrap missing default content
+              </Button>
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
@@ -1859,6 +1919,31 @@ export function CmsAdminClient({
               <label className="space-y-1 text-xs font-medium md:col-span-2">
                 Copyright text
                 <input className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={themeSettings.copyright_text ?? ""} onChange={(e) => setThemeSettings((s) => ({ ...s, copyright_text: e.target.value }))} placeholder="© 2026 Erasyntech. All rights reserved." />
+              </label>
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <label className="space-y-1 text-xs font-medium">
+                Header config (JSON)
+                <textarea
+                  aria-label="Header config JSON"
+                  className="min-h-40 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                  value={themeSettings.header_config_json ?? ""}
+                  onChange={(e) => setThemeSettings((s) => ({ ...s, header_config_json: e.target.value }))}
+                  placeholder='{"layout":"default","logo_position":"left","logo_size":"md","sticky":true,"show_sign_in":true,"show_get_started":true,"show_locale_switcher":true,"show_theme_toggle":true,"mobile_nav_enabled":true}'
+                />
+                <span className="block text-[11px] text-slate-500">Keys: layout(default/centered), logo_position(left/center), logo_size(sm/md/lg), sticky, show_sign_in, show_get_started, show_locale_switcher, show_theme_toggle, mobile_nav_enabled.</span>
+              </label>
+              <label className="space-y-1 text-xs font-medium">
+                Footer config (JSON)
+                <textarea
+                  aria-label="Footer config JSON"
+                  className="min-h-40 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                  value={themeSettings.footer_config_json ?? ""}
+                  onChange={(e) => setThemeSettings((s) => ({ ...s, footer_config_json: e.target.value }))}
+                  placeholder='{"layout":"4col","columns":[{"heading_en":"Platform","heading_bn":"প্ল্যাটফর্ম","links":[{"label_en":"Marketplace","label_bn":"মার্কেটপ্লেস","url":"/marketplace","visible":true}]}],"social_links":[{"label_en":"LinkedIn","label_bn":"লিংকডইন","url":"https://example.com","visible":true}],"contact":{"email":"","phone":"","address_en":"","address_bn":""}}'
+                />
+                <span className="block text-[11px] text-slate-500">Structured footer: columns[].heading_en/bn + links[].label_en/bn/url/visible; social_links[]; contact.email/phone/address_en/bn; layout (4col/3col).</span>
               </label>
             </div>
             <div className="flex flex-wrap items-center gap-3">
