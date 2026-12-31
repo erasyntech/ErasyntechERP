@@ -34,7 +34,44 @@ from .security import Permission, SessionRecord, SessionStoreProtocol, emit_audi
 
 
 def _is_staging_env() -> bool:
-    return os.environ.get("ERASYNTECH_ENV", "").strip().lower() == "staging"
+    return os.environ.get("ERASYNTECH_ENV", "").strip().lower() in {"staging", "preview"}
+
+
+class _InviteAcceptRateLimiter:
+    """Thread-safe per-client-IP sliding-window rate limiter for invitation acceptance.
+
+    Uses only ``request.client.host``; does not trust arbitrary forwarded headers.
+    """
+
+    def __init__(self, *, max_attempts: int = 10, window_seconds: float = 60.0) -> None:
+        self._max_attempts = max_attempts
+        self._window_seconds = window_seconds
+        self._lock = threading.Lock()
+        self._buckets: dict[str, list[float]] = {}
+
+    def check(self, client_key: str) -> None:
+        import time
+
+        now = time.monotonic()
+        cutoff = now - self._window_seconds
+        with self._lock:
+            hits = [t for t in self._buckets.get(client_key, []) if t > cutoff]
+            if len(hits) >= self._max_attempts:
+                self._buckets[client_key] = hits
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many invitation acceptance attempts. Please try again later.",
+                    headers={"Retry-After": str(int(self._window_seconds))},
+                )
+            hits.append(now)
+            self._buckets[client_key] = hits
+
+    def reset(self) -> None:
+        with self._lock:
+            self._buckets.clear()
+
+
+_INVITE_ACCEPT_RATE_LIMITER = _InviteAcceptRateLimiter(max_attempts=10, window_seconds=60.0)
 
 
 class _StagingInviteOutbox:
@@ -1065,6 +1102,8 @@ def create_user_access_router(
         request: Request,
     ) -> dict[str, Any]:
         """Complete single-use invitation acceptance & activate account without exposing secrets."""
+        client_ip = request.client.host if request.client and request.client.host else "unknown"
+        _INVITE_ACCEPT_RATE_LIMITER.check(client_ip)
         token_hash = hashlib.sha256(body.token.encode("utf-8")).hexdigest()
         rec = repository.get_by_invite_hash(token_hash)
         if rec is None:

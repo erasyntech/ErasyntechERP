@@ -516,3 +516,37 @@ def test_preview_invite_outbox_staging_only_mfa_and_one_time(monkeypatch) -> Non
     assert res_exp.status_code == 410
     assert (tid, 1, "expired-user@inqilab.test") not in _PREVIEW_INVITE_OUTBOX._entries
 
+
+def test_accept_invitation_rate_limiter_enforces_429_and_resets(monkeypatch) -> None:
+    """POST /invitations/accept returns 429 after max_attempts per client IP and resets cleanly."""
+    from erasyntech_bff.user_access_routes import _INVITE_ACCEPT_RATE_LIMITER
+
+    _INVITE_ACCEPT_RATE_LIMITER.reset()
+    monkeypatch.setenv("ERASYNTECH_ENV", "preview")
+    _, client, _, _, _, _ = _make_env(mfa_verified=True)
+
+    for _ in range(10):
+        r = client.post(
+            "/api/v1/inqilab/access/invitations/accept",
+            json={"token": "invalid-brute-force-token-123456", "password": "StrongPassword!123"},
+            headers={"X-Forwarded-For": "1.2.3.4"},
+        )
+        assert r.status_code == 404
+
+    # 11th request from same client IP must be rate-limited even with spoofed X-Forwarded-For.
+    r_limited = client.post(
+        "/api/v1/inqilab/access/invitations/accept",
+        json={"token": "invalid-brute-force-token-123456", "password": "StrongPassword!123"},
+        headers={"X-Forwarded-For": "9.9.9.9"},
+    )
+    assert r_limited.status_code == 429
+    assert r_limited.headers.get("retry-after") == "60"
+    assert "invalid-brute-force-token" not in r_limited.text
+
+    _INVITE_ACCEPT_RATE_LIMITER.reset()
+    r_after_reset = client.post(
+        "/api/v1/inqilab/access/invitations/accept",
+        json={"token": "invalid-brute-force-token-123456", "password": "StrongPassword!123"},
+    )
+    assert r_after_reset.status_code == 404
+
