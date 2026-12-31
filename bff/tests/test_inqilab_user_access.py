@@ -398,3 +398,155 @@ def test_tryton_provisioning_success_and_atomic_rollback_on_failure() -> None:
     assert calls[0]["company_id"] == 1
     assert calls[0]["group_name"] == "Inqilab Asset Manager"
     assert calls[0]["tryton_login"] == "inqilab.okprov"
+
+
+def test_preview_invite_outbox_staging_only_mfa_and_one_time(monkeypatch) -> None:
+    """Preview invitation outbox is strictly staging-only, MFA-protected, encrypted, and one-time."""
+    from datetime import datetime, timedelta, timezone
+    import hashlib
+    from erasyntech_bff.user_access_routes import _PREVIEW_INVITE_OUTBOX
+
+    _PREVIEW_INVITE_OUTBOX._entries.clear()
+
+    # 1. Production environment: endpoint is strictly disabled (404).
+    monkeypatch.setenv("ERASYNTECH_ENV", "production")
+    _, prod_client, prod_sess, _, _, _ = _make_env(mfa_verified=True)
+    prod_headers = {"X-CSRF-Token": prod_sess.csrf_token}
+    res_create_prod = prod_client.post(
+        "/api/v1/inqilab/access/users",
+        json={
+            "email": "prod-user@inqilab.test",
+            "display_name": "Prod User",
+            "tryton_login": "inqilab.produser",
+            "role_template": "inqilab_read_only",
+            "granted_permissions": ["asset:read"],
+        },
+        headers=prod_headers,
+    )
+    assert res_create_prod.status_code == 201
+    res_prod_link = prod_client.post(
+        "/api/v1/inqilab/access/invitations/prod-user@inqilab.test/preview-link",
+        headers=prod_headers,
+    )
+    assert res_prod_link.status_code == 404
+
+    # 2. Staging environment: creates encrypted outbox entry, requires MFA step-up.
+    monkeypatch.setenv("ERASYNTECH_ENV", "staging")
+    _, client, mgr_mfa, repo, store, tid = _make_env(mfa_verified=True)
+    headers_mfa = {"X-CSRF-Token": mgr_mfa.csrf_token}
+    res_create_stg = client.post(
+        "/api/v1/inqilab/access/users",
+        json={
+            "email": "stg-user@inqilab.test",
+            "display_name": "Stg User",
+            "tryton_login": "inqilab.stguser",
+            "role_template": "inqilab_read_only",
+            "granted_permissions": ["asset:read"],
+        },
+        headers=headers_mfa,
+    )
+    assert res_create_stg.status_code == 201
+    assert "accept_url" not in res_create_stg.json()
+
+    _, no_mfa_client, mgr_no_mfa, _, _, _ = _make_env(
+        mfa_verified=False, repo=repo, sessions=store, tenant_id=tid
+    )
+    res_no_mfa = no_mfa_client.post(
+        "/api/v1/inqilab/access/invitations/stg-user@inqilab.test/preview-link",
+        headers={"X-CSRF-Token": mgr_no_mfa.csrf_token},
+    )
+    assert res_no_mfa.status_code == 403
+
+    # 3. With MFA step-up: returns fragment link with Cache-Control: no-store, then deletes entry.
+    res_link = client.post(
+        "/api/v1/inqilab/access/invitations/stg-user@inqilab.test/preview-link",
+        headers=headers_mfa,
+    )
+    assert res_link.status_code == 200
+    assert res_link.headers.get("cache-control") == "no-store"
+    accept_url = res_link.json()["accept_url"]
+    assert accept_url.startswith("/invite/accept#token=")
+    raw_token = accept_url.split("#token=", 1)[1]
+
+    # Second retrieval must fail (one-time).
+    res_second = client.post(
+        "/api/v1/inqilab/access/invitations/stg-user@inqilab.test/preview-link",
+        headers=headers_mfa,
+    )
+    assert res_second.status_code == 404
+
+    # 4. Retrieved token works for acceptance; replay is rejected.
+    res_accept = client.post(
+        "/api/v1/inqilab/access/invitations/accept",
+        json={"token": raw_token, "password": "StrongPassword!123"},
+    )
+    assert res_accept.status_code == 200
+    assert res_accept.json()["status"] == "active"
+
+    res_replay = client.post(
+        "/api/v1/inqilab/access/invitations/accept",
+        json={"token": raw_token, "password": "StrongPassword!123"},
+    )
+    assert res_replay.status_code == 404
+
+    # 5. Expired outbox entry returns 410 and is evicted.
+    _PREVIEW_INVITE_OUTBOX.store(
+        tenant_id=tid,
+        company_id=1,
+        email="expired-user@inqilab.test",
+        raw_token="expired-tok",
+        expires_at=datetime.now(timezone.utc) - timedelta(seconds=5),
+    )
+    repo.create_user(
+        tenant_id=tid,
+        company_id=1,
+        email="expired-user@inqilab.test",
+        display_name="Expired User",
+        tryton_login="inqilab.expuser",
+        role_template="inqilab_read_only",
+        granted_permissions=["asset:read"],
+        invite_token_hash=hashlib.sha256(b"expired-tok").hexdigest(),
+        invite_expires_at=datetime.now(timezone.utc) - timedelta(seconds=5),
+        created_by="mgr1@inqilab.test",
+    )
+    res_exp = client.post(
+        "/api/v1/inqilab/access/invitations/expired-user@inqilab.test/preview-link",
+        headers=headers_mfa,
+    )
+    assert res_exp.status_code == 410
+    assert (tid, 1, "expired-user@inqilab.test") not in _PREVIEW_INVITE_OUTBOX._entries
+
+
+def test_accept_invitation_rate_limiter_enforces_429_and_resets(monkeypatch) -> None:
+    """POST /invitations/accept returns 429 after max_attempts per client IP and resets cleanly."""
+    from erasyntech_bff.user_access_routes import _INVITE_ACCEPT_RATE_LIMITER
+
+    _INVITE_ACCEPT_RATE_LIMITER.reset()
+    monkeypatch.setenv("ERASYNTECH_ENV", "preview")
+    _, client, _, _, _, _ = _make_env(mfa_verified=True)
+
+    for _ in range(10):
+        r = client.post(
+            "/api/v1/inqilab/access/invitations/accept",
+            json={"token": "invalid-brute-force-token-123456", "password": "StrongPassword!123"},
+            headers={"X-Forwarded-For": "1.2.3.4"},
+        )
+        assert r.status_code == 404
+
+    # 11th request from same client IP must be rate-limited even with spoofed X-Forwarded-For.
+    r_limited = client.post(
+        "/api/v1/inqilab/access/invitations/accept",
+        json={"token": "invalid-brute-force-token-123456", "password": "StrongPassword!123"},
+        headers={"X-Forwarded-For": "9.9.9.9"},
+    )
+    assert r_limited.status_code == 429
+    assert r_limited.headers.get("retry-after") == "60"
+    assert "invalid-brute-force-token" not in r_limited.text
+
+    _INVITE_ACCEPT_RATE_LIMITER.reset()
+    r_after_reset = client.post(
+        "/api/v1/inqilab/access/invitations/accept",
+        json={"token": "invalid-brute-force-token-123456", "password": "StrongPassword!123"},
+    )
+    assert r_after_reset.status_code == 404
+

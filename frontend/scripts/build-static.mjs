@@ -77,6 +77,10 @@ try {
     path.join(frontendDir, "src/app/(auth)/login"),
     path.join(stageDir, "src/app/(auth)/login")
   );
+  copyFiltered(
+    path.join(frontendDir, "src/app/invite"),
+    path.join(stageDir, "src/app/invite")
+  );
 
   // Authenticated app shell, /erp dashboard (post-login target), and Inqilab workspace.
   // Exclude dynamic assets/[id] segment from static export; assets/detail?id=<id> handles it.
