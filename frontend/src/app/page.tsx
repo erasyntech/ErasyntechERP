@@ -1,4 +1,5 @@
 "use client";
+import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
 
 import React from "react";
 import Link from "next/link";
@@ -47,7 +48,7 @@ const HOME_COPY = {
   },
 } as const;
 
-export default function LandingPage() {
+function LandingPageFallback() {
   const { locale } = useLocale();
   const c = HOME_COPY[locale];
   const featuredModules = MARKETPLACE_MODULES.slice(0, 6);
@@ -375,4 +376,8 @@ export default function LandingPage() {
       </section>
     </PublicShell>
   );
+}
+
+export default function LandingPage() {
+  return <PublicCmsContent slug="home" withShell fallback={<LandingPageFallback />} />;
 }

@@ -165,6 +165,8 @@ export function CmsAdminClient({
     primary_color: "#5A00D6",
     accent_color: "#00D4FF",
     logo_asset_id: "",
+    favicon_asset_id: "",
+    font_family: "",
     footer_text: "",
   });
   // Navigation / Header & Footer (modules 5-6)
@@ -523,6 +525,8 @@ export function CmsAdminClient({
         primary_color: String(s.primary_color ?? "#5A00D6"),
         accent_color: String(s.accent_color ?? "#00D4FF"),
         logo_asset_id: String(s.logo_asset_id ?? ""),
+        favicon_asset_id: String(s.favicon_asset_id ?? ""),
+        font_family: String(s.font_family ?? ""),
         footer_text: String(s.footer_text ?? ""),
       });
     } catch {
@@ -1648,10 +1652,18 @@ export function CmsAdminClient({
                         >
                           <option value="heading">Heading</option>
                           <option value="paragraph">Paragraph</option>
+                          <option value="richtext">Rich text</option>
                           <option value="quote">Quote</option>
                           <option value="button">Button</option>
                           <option value="image">Image</option>
                           <option value="list">List</option>
+                          <option value="hero">Hero</option>
+                          <option value="features">Features / Cards</option>
+                          <option value="statistics">Statistics</option>
+                          <option value="testimonials">Testimonials</option>
+                          <option value="faq">FAQ items</option>
+                          <option value="announcement">Announcement</option>
+                          <option value="pricing">Pricing tiers</option>
                         </select>
                         <Button size="sm" variant="outline" disabled={idx === 0} onClick={() => setBuilderBlocks((prev) => moveItem(prev, idx, -1))}>↑</Button>
                         <Button size="sm" variant="outline" disabled={idx === builderBlocks.length - 1} onClick={() => setBuilderBlocks((prev) => moveItem(prev, idx, 1))}>↓</Button>
@@ -1670,6 +1682,43 @@ export function CmsAdminClient({
                           </select>
                           <input aria-label="Image alt text" className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder="Alt text" value={String(blk.alt ?? "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, alt: e.target.value } : b)))} />
                         </div>
+                      ) : blk.type === "hero" ? (
+                        <div className="space-y-2">
+                          <input aria-label="Hero title" className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder="Hero title" value={String(blk.title ?? "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, title: e.target.value } : b)))} />
+                          <input aria-label="Hero subtitle" className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder="Subtitle" value={String(blk.subtitle ?? "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, subtitle: e.target.value } : b)))} />
+                          <div className="flex gap-2">
+                            <input aria-label="Hero CTA label" className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder="CTA label" value={String(blk.cta_label ?? "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, cta_label: e.target.value } : b)))} />
+                            <input aria-label="Hero CTA URL" className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder="CTA URL" value={String(blk.cta_url ?? "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, cta_url: e.target.value } : b)))} />
+                          </div>
+                        </div>
+                      ) : blk.type === "announcement" ? (
+                        <div className="space-y-2">
+                          <input aria-label="Announcement text" className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder="Announcement text" value={String(blk.text ?? "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, text: e.target.value } : b)))} />
+                          <div className="flex gap-2">
+                            <input aria-label="Announcement link label" className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder="Link label" value={String(blk.link_label ?? "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, link_label: e.target.value } : b)))} />
+                            <input aria-label="Announcement link URL" className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder="Link URL" value={String(blk.link_url ?? "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, link_url: e.target.value } : b)))} />
+                          </div>
+                        </div>
+                      ) : blk.type === "features" || blk.type === "cards" || blk.type === "statistics" || blk.type === "testimonials" || blk.type === "faq" || blk.type === "pricing" ? (
+                        <div className="space-y-1">
+                          <textarea
+                            aria-label={`${String(blk.type)} items JSON`}
+                            key={`${idx}-${String(blk.type)}`}
+                            rows={5}
+                            className="w-full rounded border border-slate-300 px-2 py-1 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
+                            defaultValue={JSON.stringify(blk.type === "pricing" ? blk.tiers ?? [] : blk.items ?? [], null, 2)}
+                            onBlur={(e) => {
+                              try {
+                                const parsed = JSON.parse(e.target.value) as unknown;
+                                if (!Array.isArray(parsed)) throw new Error("not array");
+                                setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, [String(blk.type) === "pricing" ? "tiers" : "items"]: parsed } : b)));
+                              } catch {
+                                setError("Invalid JSON for block items — fix the JSON and blur again.");
+                              }
+                            }}
+                          />
+                          <p className="text-[11px] text-slate-500">Edit as JSON, then click away to apply. {String(blk.type) === "pricing" ? "Field: tiers[] {name, price, features[], cta_label, cta_url, featured}" : String(blk.type) === "faq" ? "Field: items[] {question, answer}" : String(blk.type) === "statistics" ? "Field: items[] {value, label}" : String(blk.type) === "testimonials" ? "Field: items[] {quote, author}" : "Field: items[] {title, text, icon?}"}</p>
+                        </div>
                       ) : blk.type === "list" ? (
                         <textarea aria-label="List items, one per line" rows={3} className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder={"One item per line"} value={(Array.isArray(blk.items) ? (blk.items as string[]).join("\n") : "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, items: e.target.value.split("\n").filter(Boolean) } : b)))} />
                       ) : (
@@ -1684,6 +1733,11 @@ export function CmsAdminClient({
                     <Button size="sm" variant="outline" onClick={() => setBuilderBlocks((p) => [...p, { type: "button", label: "", url: "" }])}>+ Button</Button>
                     <Button size="sm" variant="outline" onClick={() => setBuilderBlocks((p) => [...p, { type: "list", items: [] }])}>+ List</Button>
                     <Button size="sm" variant="outline" onClick={() => setBuilderBlocks((p) => [...p, { type: "quote", text: "" }])}>+ Quote</Button>
+                    <Button size="sm" variant="outline" onClick={() => setBuilderBlocks((p) => [...p, { type: "hero", title: "", subtitle: "", cta_label: "", cta_url: "" }])}>+ Hero</Button>
+                    <Button size="sm" variant="outline" onClick={() => setBuilderBlocks((p) => [...p, { type: "features", items: [{ title: "", text: "" }] }])}>+ Features</Button>
+                    <Button size="sm" variant="outline" onClick={() => setBuilderBlocks((p) => [...p, { type: "faq", items: [{ question: "", answer: "" }] }])}>+ FAQ</Button>
+                    <Button size="sm" variant="outline" onClick={() => setBuilderBlocks((p) => [...p, { type: "announcement", text: "" }])}>+ Announcement</Button>
+                    <Button size="sm" variant="outline" onClick={() => setBuilderBlocks((p) => [...p, { type: "pricing", tiers: [{ name: "", price: "", features: [] }] }])}>+ Pricing</Button>
                   </div>
                 </div>
                 <div>
@@ -1736,6 +1790,32 @@ export function CmsAdminClient({
                 >
                   <option value="">No logo</option>
                   {mediaItems.map((m) => (<option key={m.id} value={m.id}>{m.filename}</option>))}
+                </select>
+              </label>
+              <label className="space-y-1 text-xs font-medium">
+                Favicon media asset
+                <select
+                  aria-label="Favicon media asset"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  value={themeSettings.favicon_asset_id}
+                  onChange={(e) => setThemeSettings((s) => ({ ...s, favicon_asset_id: e.target.value }))}
+                >
+                  <option value="">No favicon</option>
+                  {mediaItems.map((m) => (<option key={m.id} value={m.id}>{m.filename}</option>))}
+                </select>
+              </label>
+              <label className="space-y-1 text-xs font-medium">
+                Typography (font family)
+                <select
+                  aria-label="Typography font family"
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900"
+                  value={themeSettings.font_family}
+                  onChange={(e) => setThemeSettings((s) => ({ ...s, font_family: e.target.value }))}
+                >
+                  <option value="">Default sans</option>
+                  <option value="Georgia, 'Times New Roman', serif">Serif</option>
+                  <option value="Verdana, Geneva, sans-serif">Verdana sans</option>
+                  <option value="ui-monospace, monospace">Monospace</option>
                 </select>
               </label>
             </div>

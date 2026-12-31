@@ -130,7 +130,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           const blk = (data.blocks ?? []).find((b) => b.type === "site_settings");
           const s = (blk?.settings ?? {}) as Record<string, unknown>;
           const settings: Record<string, string> = {};
-          for (const k of ["site_name", "tagline", "primary_color", "accent_color", "logo_asset_id", "footer_text"]) {
+          for (const k of ["site_name", "tagline", "primary_color", "accent_color", "logo_asset_id", "favicon_asset_id", "font_family", "footer_text"]) {
             if (typeof s[k] === "string" && s[k]) settings[k] = s[k] as string;
           }
           if (Object.keys(settings).length) setTheme(settings);
@@ -143,6 +143,25 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
               }
             } catch {
               /* logo is decorative; fallback to brand mark */
+            }
+          }
+          if (!cancelled && settings.favicon_asset_id) {
+            try {
+              const fRes = await fetch(`/api/v1/public/cms/media/${encodeURIComponent(settings.favicon_asset_id)}`);
+              if (fRes.ok) {
+                const fData = (await fRes.json()) as { cdn_url?: string | null };
+                if (!cancelled && fData.cdn_url) {
+                  let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+                  if (!link) {
+                    link = document.createElement("link");
+                    link.rel = "icon";
+                    document.head.appendChild(link);
+                  }
+                  link.href = fData.cdn_url;
+                }
+              }
+            } catch {
+              /* favicon is decorative; default remains */
             }
           }
         }
@@ -163,7 +182,16 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
     : undefined;
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-slate-900 dark:bg-[#080D24] dark:text-slate-100">
+    <div
+      className="flex min-h-screen flex-col bg-white text-slate-900 dark:bg-[#080D24] dark:text-slate-100"
+      style={
+        {
+          fontFamily: theme?.font_family || undefined,
+          "--cms-primary": theme?.primary_color || undefined,
+          "--cms-accent": theme?.accent_color || undefined,
+        } as React.CSSProperties
+      }
+    >
       <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-xs dark:border-slate-800 dark:bg-[#080D24]/95">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-8">

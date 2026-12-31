@@ -137,6 +137,41 @@ try {
     "utf8"
   );
 
+  // Public CMS delivery shells for static hosting: /en and /bn index pages
+  // render a client component that loads the published revision from the
+  // public BFF API (via the Pages Functions proxy). The SSR deployment
+  // keeps using the repo's [..slug] server pages untouched.
+  for (const loc of ["en", "bn"]) {
+    const dir = path.join(stageDir, "src/app/(public)", loc);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "page.tsx"),
+      `import { PublicCmsDelivery } from "@/components/cms/PublicCmsDelivery";\n\nexport default function Page() {\n  return <PublicCmsDelivery urlLocale="${loc}" />;\n}\n`,
+      "utf8"
+    );
+  }
+  // Marketplace detail: staged client shell (CMS-first, demo catalogue
+  // fallback) with static params from the built-in catalogue slugs.
+  const detailStageDir = path.join(stageDir, "src/app/(public)", "marketplace", "[slug]");
+  fs.mkdirSync(detailStageDir, { recursive: true });
+  copyFiltered(
+    path.join(frontendDir, "src/app/(public)/marketplace/[slug]/MarketplaceDetail.tsx"),
+    path.join(detailStageDir, "MarketplaceDetail.tsx")
+  );
+  fs.writeFileSync(
+    path.join(detailStageDir, "page.tsx"),
+    `import { MARKETPLACE_MODULES } from "@/lib/demo-data";\nimport { MarketplaceCmsDetail } from "@/components/cms/MarketplaceCmsDetail";\n\nexport function generateStaticParams() {\n  return MARKETPLACE_MODULES.map((mod) => ({ slug: mod.slug }));\n}\n\nexport default async function Page({ params }: { params: Promise<{ slug: string }> }) {\n  const { slug } = await params;\n  return <MarketplaceCmsDetail slug={slug} />;\n}\n`,
+    "utf8"
+  );
+
+  const previewStageDir = path.join(stageDir, "src/app/(public)", "preview");
+  fs.mkdirSync(previewStageDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(previewStageDir, "page.tsx"),
+    `import { PublicPreviewClient } from "@/components/cms/PublicPreviewClient";\n\nexport default function Page() {\n  return <PublicPreviewClient />;\n}\n`,
+    "utf8"
+  );
+
   const nmDir = path.join(frontendDir, "node_modules");
   const nextBin = path.join(nmDir, "next", "dist", "bin", "next");
 
@@ -161,6 +196,17 @@ try {
     `[build-static] Normalized ${rscResult.moved} nested RSC segment file(s) to flat filenames.`
   );
   fs.renameSync(stageOut, outDir);
+
+  // Locale rewrites: subpaths under /en and /bn are served by the client
+  // delivery shell (which reads the slug from the URL and loads the
+  // published CMS revision from the public API).
+  const redirectsPath = path.join(outDir, "_redirects");
+  const localeRedirects = "/en/* /en.html 200\n/bn/* /bn.html 200\n";
+  if (fs.existsSync(redirectsPath)) {
+    fs.appendFileSync(redirectsPath, localeRedirects);
+  } else {
+    fs.writeFileSync(redirectsPath, localeRedirects);
+  }
 } finally {
   safeCleanStage();
 }

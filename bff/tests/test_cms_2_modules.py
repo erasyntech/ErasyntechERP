@@ -215,6 +215,77 @@ def test_cms2_navigation_media_revision_and_audit() -> None:
     assert all("author@erasyntech.test" in e["actor_id"] for e in by_actor.json()["items"])
 
 
+def test_cms2_typed_blocks_and_media_content_delivery() -> None:
+    cms = CmsService(scanner_fn=lambda _d, _m: "CLEAN")
+    app = create_bff_app(control_plane=_FakeControlPlane(), tryton=_FakeTrytonAdapter(), cms_service=cms)
+    cl = _clients(app)
+    author, a_csrf = cl["author"]
+    editor, e_csrf = cl["editor"]
+    anon, _ = cl["anon"]
+
+    # Unknown block type and unsafe button URL are rejected (422).
+    bad_type = author.post(
+        "/api/v1/admin/cms/pages",
+        headers={"X-CSRF-Token": a_csrf},
+        json={"page_type": "standard", "slug": "bad-block", "title_en": "Bad", "blocks": [{"type": "script-widget", "text": "x"}]},
+    )
+    assert bad_type.status_code == 422
+    bad_url = author.post(
+        "/api/v1/admin/cms/pages",
+        headers={"X-CSRF-Token": a_csrf},
+        json={"page_type": "standard", "slug": "bad-url", "title_en": "Bad", "blocks": [{"type": "button", "label": "Go", "url": "javascript:alert(1)"}]},
+    )
+    assert bad_url.status_code == 422
+
+    # Typed marketing blocks round-trip into the published public page.
+    blocks = [
+        {"type": "hero", "title": "Hero", "subtitle": "Sub", "cta_label": "Start", "cta_url": "/onboarding"},
+        {"type": "features", "items": [{"title": "Fast", "text": "Speed"}]},
+        {"type": "faq", "items": [{"question": "Why?", "answer": "Because."}]},
+        {"type": "pricing", "tiers": [{"name": "Team", "price": "$10", "features": ["F1"], "cta_label": "Choose", "cta_url": "/pricing"}]},
+    ]
+    created = author.post(
+        "/api/v1/admin/cms/pages",
+        headers={"X-CSRF-Token": a_csrf},
+        json={"page_type": "landing", "slug": "typed-home", "title_en": "Typed Home", "blocks": blocks},
+    )
+    assert created.status_code == 201
+    pid = created.json()["id"]
+    reviewer, r_csrf = cl["reviewer"]
+    publisher, p_csrf = cl["publisher"]
+    assert author.post(f"/api/v1/admin/cms/pages/{pid}/submit-review", headers={"X-CSRF-Token": a_csrf}).status_code == 200
+    assert reviewer.post(f"/api/v1/admin/cms/pages/{pid}/approve", headers={"X-CSRF-Token": r_csrf}).status_code == 200
+    assert publisher.post(f"/api/v1/admin/cms/pages/{pid}/publish", headers={"X-CSRF-Token": p_csrf}).status_code == 200
+    public_page = anon.get("/api/v1/public/cms/pages/typed-home")
+    assert public_page.status_code == 200
+    assert public_page.json()["blocks"] == blocks
+
+    # Real media bytes: PUBLIC asset content is served; ADMIN_ONLY is not public.
+    png_raw = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    png = base64.b64encode(png_raw).decode()
+    up_pub = author.post(
+        "/api/v1/admin/cms/media",
+        headers={"X-CSRF-Token": a_csrf},
+        json={"filename": "typed-pub.png", "declared_mime": "image/png", "content_base64": png, "alt_text_en": "Pub", "visibility": "PUBLIC"},
+    )
+    assert up_pub.status_code == 201
+    assert up_pub.json()["cdn_url"] == f"/api/v1/public/cms/media/{up_pub.json()['id']}/content"
+    content = anon.get(f"/api/v1/public/cms/media/{up_pub.json()['id']}/content")
+    assert content.status_code == 200
+    assert content.content == png_raw
+
+    up_admin = author.post(
+        "/api/v1/admin/cms/media",
+        headers={"X-CSRF-Token": a_csrf},
+        json={"filename": "typed-admin.png", "declared_mime": "image/png", "content_base64": png, "alt_text_en": "Admin", "visibility": "ADMIN_ONLY"},
+    )
+    assert up_admin.status_code == 201
+    assert anon.get(f"/api/v1/public/cms/media/{up_admin.json()['id']}/content").status_code == 404
+    admin_content = editor.get(f"/api/v1/admin/cms/media/{up_admin.json()['id']}/content")
+    assert admin_content.status_code == 200
+    assert admin_content.content == png_raw
+
+
 def test_cms2_scheduled_run_due_endpoint() -> None:
     cms = CmsService(scanner_fn=lambda _d, _m: "CLEAN")
     app = create_bff_app(control_plane=_FakeControlPlane(), tryton=_FakeTrytonAdapter(), cms_service=cms)

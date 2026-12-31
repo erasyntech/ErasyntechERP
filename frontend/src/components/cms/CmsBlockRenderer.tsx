@@ -45,7 +45,8 @@ export function renderCmsBlock(blk: Record<string, unknown>, idx: number): React
       <div key={idx}>
         <a
           href={href}
-          className="inline-flex items-center rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-200"
+          className="inline-flex items-center rounded-md px-4 py-2 text-sm font-medium text-white"
+          style={{ background: "var(--cms-primary, #0f172a)" }}
         >
           {label}
         </a>
@@ -89,6 +90,148 @@ export function renderCmsBlock(blk: Record<string, unknown>, idx: number): React
     ) : null;
   }
 
+  if (type === "richtext") {
+    const paras = text.split(/\n\s*\n/).filter((t) => t.trim());
+    return paras.length ? (
+      <div key={idx} className="space-y-3">
+        {paras.map((t, i) => (
+          <p key={i}>{t}</p>
+        ))}
+      </div>
+    ) : null;
+  }
+
+  if (type === "hero") {
+    const title = str(blk.title) || text;
+    const subtitle = str(blk.subtitle);
+    const ctaHref = safeUrl(blk.cta_url);
+    const img = safeUrl(blk.image_url);
+    return (
+      <section key={idx} className="space-y-3 rounded-2xl bg-slate-50 p-6 dark:bg-slate-900 sm:p-10">
+        {title ? (
+          <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">{title}</h2>
+        ) : null}
+        {subtitle ? <p className="max-w-2xl text-base text-slate-600 dark:text-slate-300">{subtitle}</p> : null}
+        {img ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={img} alt="" className="max-h-96 w-auto rounded-lg object-contain" />
+        ) : null}
+        {ctaHref && str(blk.cta_label) ? (
+          <a
+            href={ctaHref}
+            className="inline-flex items-center rounded-md px-4 py-2 text-sm font-medium text-white"
+            style={{ background: "var(--cms-primary, #0f172a)" }}
+          >
+            {str(blk.cta_label)}
+          </a>
+        ) : null}
+      </section>
+    );
+  }
+
+  if (type === "features" || type === "cards") {
+    const items = Array.isArray(blk.items) ? (blk.items as Array<Record<string, unknown>>) : [];
+    if (!items.length) return null;
+    return (
+      <div key={idx} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((it, i) => (
+          <div key={i} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+            {str(it.icon) ? <p className="text-lg" aria-hidden>{str(it.icon)}</p> : null}
+            <h3 className="font-semibold text-slate-900 dark:text-white">{str(it.title)}</h3>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{str(it.text)}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (type === "statistics") {
+    const items = Array.isArray(blk.items) ? (blk.items as Array<Record<string, unknown>>) : [];
+    if (!items.length) return null;
+    return (
+      <div key={idx} className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+        {items.map((it, i) => (
+          <div key={i} className="rounded-xl bg-slate-50 p-4 text-center dark:bg-slate-900">
+            <p className="text-2xl font-bold text-slate-900 dark:text-white">{str(it.value)}</p>
+            <p className="text-xs uppercase tracking-wide text-slate-500">{str(it.label)}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (type === "testimonials") {
+    const items = Array.isArray(blk.items) ? (blk.items as Array<Record<string, unknown>>) : [];
+    if (!items.length) return null;
+    return (
+      <div key={idx} className="grid gap-4 sm:grid-cols-2">
+        {items.map((it, i) => (
+          <figure key={i} className="rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+            <blockquote className="italic text-slate-700 dark:text-slate-200">“{str(it.quote)}”</blockquote>
+            {str(it.author) ? <figcaption className="mt-2 text-sm font-medium text-slate-500">{str(it.author)}</figcaption> : null}
+          </figure>
+        ))}
+      </div>
+    );
+  }
+
+  if (type === "faq") {
+    const items = Array.isArray(blk.items) ? (blk.items as Array<Record<string, unknown>>) : [];
+    if (!items.length) return null;
+    return (
+      <div key={idx} className="space-y-2">
+        {items.map((it, i) => (
+          <details key={i} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+            <summary className="cursor-pointer font-medium text-slate-900 dark:text-white">{str(it.question)}</summary>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{str(it.answer)}</p>
+          </details>
+        ))}
+      </div>
+    );
+  }
+
+  if (type === "announcement") {
+    const href = safeUrl(blk.link_url);
+    return text ? (
+      <div key={idx} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+        <span>{text}</span>
+        {href && str(blk.link_label) ? (
+          <a href={href} className="font-medium underline underline-offset-2">{str(blk.link_label)}</a>
+        ) : null}
+      </div>
+    ) : null;
+  }
+
+  if (type === "pricing") {
+    const tiers = Array.isArray(blk.tiers) ? (blk.tiers as Array<Record<string, unknown>>) : [];
+    if (!tiers.length) return null;
+    return (
+      <div key={idx} className="grid gap-4 sm:grid-cols-3">
+        {tiers.map((t, i) => (
+          <div
+            key={i}
+            className={`rounded-xl border p-5 dark:border-slate-700 ${t.featured === true ? "border-2 shadow-md" : "border-slate-200"}`}
+            style={t.featured === true ? { borderColor: "var(--cms-primary, #0f172a)" } : undefined}
+          >
+            <h3 className="font-semibold text-slate-900 dark:text-white">{str(t.name)}</h3>
+            <p className="mt-1 text-2xl font-bold">{str(t.price)}</p>
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-slate-600 dark:text-slate-300">
+              {(Array.isArray(t.features) ? (t.features as unknown[]) : [])
+                .filter((f): f is string => typeof f === "string")
+                .map((f, j) => (<li key={j}>{f}</li>))}
+            </ul>
+            {safeUrl(t.cta_url) && str(t.cta_label) ? (
+              <a href={safeUrl(t.cta_url) as string} className="mt-4 inline-flex items-center rounded-md px-4 py-2 text-sm font-medium text-white" style={{ background: "var(--cms-primary, #0f172a)" }}>
+                {str(t.cta_label)}
+              </a>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  // Button blocks should also honour the CMS primary brand colour when set.
   // paragraph (default) and legacy blocks
   if (type === "paragraph" || !type) {
     if (typeof blk.heading === "string" && !text) {

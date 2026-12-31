@@ -1,4 +1,5 @@
 "use client";
+import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
 
 import React from "react";
 import { FileText } from "lucide-react";
@@ -81,7 +82,7 @@ const COPY = {
   },
 } as const;
 
-export default function TermsPage() {
+function TermsPageFallback() {
   const { locale } = useLocale();
   const c = COPY[locale];
 
@@ -116,4 +117,8 @@ export default function TermsPage() {
       </div>
     </div>
   );
+}
+
+export default function TermsPage() {
+  return <PublicCmsContent slug="terms" fallback={<TermsPageFallback />} />;
 }

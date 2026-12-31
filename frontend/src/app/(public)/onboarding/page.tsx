@@ -1,4 +1,5 @@
 "use client";
+import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
@@ -28,7 +29,7 @@ const ONBOARDING_COPY = {
   },
 } as const;
 
-export default function OnboardingPage() {
+function OnboardingPageFallback() {
   const { locale: activeLocale } = useLocale();
   const c = ONBOARDING_COPY[activeLocale];
   const defaultIndustry = TARGET_INDUSTRIES[0]!;
@@ -332,5 +333,14 @@ export default function OnboardingPage() {
         </Card>
       )}
     </div>
+  );
+}
+
+export default function OnboardingPage() {
+  return (
+    <>
+      <PublicCmsContent slug="onboarding" fallback={null} />
+      <OnboardingPageFallback />
+    </>
   );
 }

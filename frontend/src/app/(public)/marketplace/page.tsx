@@ -1,4 +1,5 @@
 "use client";
+import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
@@ -24,7 +25,7 @@ const CATEGORIES: readonly ("All" | MarketplaceCategory)[] = [
   "People",
 ];
 
-export default function MarketplacePage() {
+function MarketplacePageFallback() {
   const [query, setQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<
     "All" | MarketplaceCategory
@@ -160,4 +161,8 @@ export default function MarketplacePage() {
       </div>
     </div>
   );
+}
+
+export default function MarketplacePage() {
+  return <PublicCmsContent slug="marketplace" fallback={<MarketplacePageFallback />} />;
 }

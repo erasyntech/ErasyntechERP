@@ -1,4 +1,5 @@
 "use client";
+import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
 
 import React, { useState } from "react";
 import { CheckCircle2, Mail, Send } from "lucide-react";
@@ -68,7 +69,7 @@ const COPY = {
   },
 } as const;
 
-export default function ContactPage() {
+function ContactPageFallback() {
   const { locale } = useLocale();
   const c = COPY[locale];
 
@@ -300,5 +301,14 @@ export default function ContactPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function ContactPage() {
+  return (
+    <>
+      <PublicCmsContent slug="contact" fallback={null} />
+      <ContactPageFallback />
+    </>
   );
 }

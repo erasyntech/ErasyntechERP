@@ -1,4 +1,5 @@
 "use client";
+import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
 
 import React from "react";
 import { Shield } from "lucide-react";
@@ -81,7 +82,7 @@ const COPY = {
   },
 } as const;
 
-export default function PrivacyPage() {
+function PrivacyPageFallback() {
   const { locale } = useLocale();
   const c = COPY[locale];
 
@@ -116,4 +117,8 @@ export default function PrivacyPage() {
       </div>
     </div>
   );
+}
+
+export default function PrivacyPage() {
+  return <PublicCmsContent slug="privacy" fallback={<PrivacyPageFallback />} />;
 }

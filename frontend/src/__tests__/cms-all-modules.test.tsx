@@ -177,6 +177,10 @@ describe("CMS 2.0 all-16 modules", () => {
           { type: "list", items: ["One", "Two"] },
           { type: "button", label: "Go", url: "/contact" },
           { type: "button", label: "Bad", url: "javascript:alert(1)" },
+          { type: "hero", title: "Hero Title", subtitle: "Hero sub", cta_label: "Start", cta_url: "/onboarding" },
+          { type: "faq", items: [{ question: "Q1?", answer: "A1." }] },
+          { type: "pricing", tiers: [{ name: "Team", price: "$10", features: ["F1"], cta_label: "Choose", cta_url: "/pricing" }] },
+          { type: "statistics", items: [{ value: "99%", label: "Uptime" }] },
         ]}
       />
     );
@@ -186,5 +190,9 @@ describe("CMS 2.0 all-16 modules", () => {
     expect(screen.getByText("One")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Go" })).toHaveAttribute("href", "/contact");
     expect(screen.queryByRole("link", { name: "Bad" })).not.toBeInTheDocument();
+    expect(screen.getByText("Hero Title")).toBeInTheDocument();
+    expect(screen.getByText("Q1?")).toBeInTheDocument();
+    expect(screen.getByText("Team")).toBeInTheDocument();
+    expect(screen.getByText("99%")).toBeInTheDocument();
   });
 });

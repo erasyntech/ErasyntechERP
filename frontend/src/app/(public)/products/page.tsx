@@ -1,4 +1,5 @@
 "use client";
+import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
 
 import React from "react";
 import Link from "next/link";
@@ -48,7 +49,7 @@ const COPY = {
   },
 } as const;
 
-export default function ProductsPage() {
+function ProductsPageFallback() {
   const { locale } = useLocale();
   const c = COPY[locale];
 
@@ -135,4 +136,8 @@ export default function ProductsPage() {
       </div>
     </div>
   );
+}
+
+export default function ProductsPage() {
+  return <PublicCmsContent slug="products" fallback={<ProductsPageFallback />} />;
 }

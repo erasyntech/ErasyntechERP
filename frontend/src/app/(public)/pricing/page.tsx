@@ -1,4 +1,5 @@
 "use client";
+import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
 
 import React, { useState } from "react";
 import Link from "next/link";
@@ -30,7 +31,7 @@ const PRICING_COPY = {
   },
 } as const;
 
-export default function PricingPage() {
+function PricingPageFallback() {
   const { locale } = useLocale();
   const c = PRICING_COPY[locale];
   const { t } = useLocale();
@@ -257,4 +258,8 @@ export default function PricingPage() {
       </Card>
     </div>
   );
+}
+
+export default function PricingPage() {
+  return <PublicCmsContent slug="pricing" fallback={<PricingPageFallback />} />;
 }
