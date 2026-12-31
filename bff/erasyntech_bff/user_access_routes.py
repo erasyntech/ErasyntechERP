@@ -606,6 +606,7 @@ def create_user_access_router(
     repository: UserAccessRepository,
     sessions: SessionStoreProtocol,
     require_authenticated_session: Any,
+    tryton_provisioner: Any | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/inqilab/access")
 
@@ -939,9 +940,43 @@ def create_user_access_router(
             if expires_at <= datetime.now(timezone.utc):
                 raise HTTPException(status_code=410, detail="Invitation token has expired")
 
+        tenant_uuid = (
+            rec["tenant_id"]
+            if isinstance(rec["tenant_id"], UUID)
+            else UUID(str(rec["tenant_id"]))
+        )
+        company_id = int(rec["company_id"])
+        group_name = ROLE_TEMPLATE_TO_TRYTON_GROUP[rec["role_template"]]
+
+        # Provision Tryton res.user + password hash BEFORE consuming invitation
+        # so any failure leaves the invitation unconsumed (atomic compensation).
+        if tryton_provisioner is not None:
+            try:
+                tryton_provisioner(
+                    tenant_id=tenant_uuid,
+                    company_id=company_id,
+                    tryton_login=rec["tryton_login"],
+                    display_name=rec["display_name"],
+                    password=body.password,
+                    group_name=group_name,
+                )
+            except Exception:
+                emit_audit_event(
+                    event_type="inqilab_user_provision_failed",
+                    outcome="error",
+                    correlation_id=getattr(request.state, "correlation_id", str(uuid4())),
+                    subject=rec["email"],
+                    tenant_id=str(tenant_uuid),
+                    detail={"role_template": rec["role_template"]},
+                )
+                raise HTTPException(
+                    status_code=502,
+                    detail="Unable to provision user account in Tryton",
+                ) from None
+
         updated = repository.mark_invite_accepted(
-            tenant_id=rec["tenant_id"] if isinstance(rec["tenant_id"], UUID) else UUID(str(rec["tenant_id"])),
-            company_id=int(rec["company_id"]),
+            tenant_id=tenant_uuid,
+            company_id=company_id,
             email=rec["email"],
         )
         assert updated is not None

@@ -28,6 +28,7 @@ def _make_env(
     company_id: int = 1,
     repo=None,
     sessions=None,
+    tryton_provisioner=None,
 ):
     tid = tenant_id or uuid4()
     store = sessions or ServerSessionStore()
@@ -58,6 +59,7 @@ def _make_env(
             repository=repository,
             sessions=store,
             require_authenticated_session=_require_session,
+            tryton_provisioner=tryton_provisioner,
         )
     )
     return app, TestClient(app), session, repository, store, tid
@@ -331,3 +333,68 @@ def test_invitation_accept_expiry_replay_and_duplicate_user() -> None:
         ).status_code
         == 410
     )
+
+
+def test_tryton_provisioning_success_and_atomic_rollback_on_failure() -> None:
+    import hashlib
+    from datetime import datetime, timedelta, timezone
+
+    calls: list[dict] = []
+
+    def _ok_provisioner(**kwargs) -> int:
+        calls.append(kwargs)
+        return 42
+
+    def _fail_provisioner(**_kwargs) -> int:
+        raise RuntimeError("Tryton unreachable secret=should_not_leak")
+
+    # 1. Failing provisioner leaves invitation unconsumed (status='invited', returns 502)
+    _, fail_client, _sess, fail_repo, _, fail_tid = _make_env(tryton_provisioner=_fail_provisioner)
+    tok_fail = "fail-prov-token-1234567890"
+    fail_repo.create_user(
+        tenant_id=fail_tid,
+        company_id=1,
+        email="failprov@inqilab.test",
+        display_name="Fail Prov",
+        tryton_login="inqilab.failprov",
+        role_template="inqilab_read_only",
+        granted_permissions=["asset:read"],
+        invite_token_hash=hashlib.sha256(tok_fail.encode("utf-8")).hexdigest(),
+        invite_expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        created_by="mgr1@inqilab.test",
+    )
+    res_fail = fail_client.post(
+        "/api/v1/inqilab/access/invitations/accept",
+        json={"token": tok_fail, "password": "StrongPassword!123"},
+    )
+    assert res_fail.status_code == 502
+    assert "should_not_leak" not in res_fail.text
+    assert "StrongPassword!123" not in res_fail.text
+    still_invited = fail_repo.get_user(tenant_id=fail_tid, company_id=1, email="failprov@inqilab.test")
+    assert still_invited is not None and still_invited["status"] == "invited"
+
+    # 2. Succeeding provisioner receives exact group & company, then marks account active
+    _, ok_client, _sess2, ok_repo, _, ok_tid = _make_env(tryton_provisioner=_ok_provisioner)
+    tok_ok = "ok-prov-token-1234567890"
+    ok_repo.create_user(
+        tenant_id=ok_tid,
+        company_id=1,
+        email="okprov@inqilab.test",
+        display_name="OK Prov",
+        tryton_login="inqilab.okprov",
+        role_template="inqilab_manager",
+        granted_permissions=["asset:read", "inqilab:access:manage"],
+        invite_token_hash=hashlib.sha256(tok_ok.encode("utf-8")).hexdigest(),
+        invite_expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        created_by="mgr1@inqilab.test",
+    )
+    res_ok = ok_client.post(
+        "/api/v1/inqilab/access/invitations/accept",
+        json={"token": tok_ok, "password": "StrongPassword!123"},
+    )
+    assert res_ok.status_code == 200
+    assert res_ok.json()["status"] == "active"
+    assert len(calls) == 1
+    assert calls[0]["company_id"] == 1
+    assert calls[0]["group_name"] == "Inqilab Asset Manager"
+    assert calls[0]["tryton_login"] == "inqilab.okprov"
