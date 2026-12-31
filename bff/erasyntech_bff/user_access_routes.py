@@ -18,15 +18,92 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
+import os
 import re
 import secrets
+import threading
 from typing import Any, Literal, Protocol
 from uuid import UUID, uuid4
 
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from .security import Permission, SessionRecord, SessionStoreProtocol, emit_audit_event
+
+
+def _is_staging_env() -> bool:
+    return os.environ.get("ERASYNTECH_ENV", "").strip().lower() == "staging"
+
+
+class _StagingInviteOutbox:
+    """Preview/staging-only AES-256-GCM encrypted one-time invitation outbox.
+
+    Never stores plaintext tokens and never activates outside ERASYNTECH_ENV=staging.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._entries: dict[tuple[UUID, int, str], tuple[bytes, bytes, datetime]] = {}
+        raw_key = os.environ.get("ERASYNTECH_MFA_MASTER_KEY", "").strip()
+        if raw_key:
+            self._key = hashlib.sha256(f"preview-invite-outbox:{raw_key}".encode("utf-8")).digest()
+        else:
+            self._key = secrets.token_bytes(32)
+
+    @staticmethod
+    def _aad(tenant_id: UUID, company_id: int, email: str) -> bytes:
+        return f"{tenant_id}|{company_id}|{email.strip().lower()}".encode("utf-8")
+
+    def store(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+        raw_token: str,
+        expires_at: datetime,
+    ) -> None:
+        if not _is_staging_env():
+            return
+        norm_email = email.strip().lower()
+        nonce = secrets.token_bytes(12)
+        ct = AESGCM(self._key).encrypt(
+            nonce,
+            raw_token.encode("utf-8"),
+            self._aad(tenant_id, company_id, norm_email),
+        )
+        with self._lock:
+            self._entries[(tenant_id, company_id, norm_email)] = (nonce, ct, expires_at)
+
+    def retrieve_once(
+        self,
+        *,
+        tenant_id: UUID,
+        company_id: int,
+        email: str,
+    ) -> tuple[str, datetime]:
+        if not _is_staging_env():
+            raise HTTPException(status_code=404, detail="Not found")
+        norm_email = email.strip().lower()
+        key = (tenant_id, company_id, norm_email)
+        with self._lock:
+            entry = self._entries.pop(key, None)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="No pending preview invitation link")
+        nonce, ct, expires_at = entry
+        if expires_at <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=410, detail="Invitation link has expired")
+        plaintext = AESGCM(self._key).decrypt(
+            nonce,
+            ct,
+            self._aad(tenant_id, company_id, norm_email),
+        )
+        return plaintext.decode("utf-8"), expires_at
+
+
+_PREVIEW_INVITE_OUTBOX = _StagingInviteOutbox()
 
 AllowedRoleTemplate = Literal["inqilab_manager", "inqilab_read_only"]
 
@@ -714,6 +791,15 @@ def create_user_access_router(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from None
 
+        if _is_staging_env():
+            _PREVIEW_INVITE_OUTBOX.store(
+                tenant_id=session.tenant_id,
+                company_id=session.company_id,
+                email=body.email,
+                raw_token=raw_invite,
+                expires_at=expires_at,
+            )
+
         event_type = "inqilab_manager_created" if role == "inqilab_manager" else "inqilab_user_created"
         repository.record_audit(
             tenant_id=session.tenant_id,
@@ -920,6 +1006,58 @@ def create_user_access_router(
             detail={"target_email": target_email},
         )
         return _public_user_dto(updated)
+
+    @router.post("/invitations/{email}/preview-link")
+    def retrieve_preview_invite_link(
+        email: str,
+        request: Request,
+        csrf_header: str | None = Header(default=None, alias="X-CSRF-Token"),
+        session: SessionRecord = Depends(_require_manager),
+    ) -> JSONResponse:
+        """Preview/staging-only, MFA-protected one-time invitation link retrieval.
+
+        Strictly returns 404 outside ERASYNTECH_ENV=staging. Never logs the token.
+        """
+        if not _is_staging_env():
+            raise HTTPException(status_code=404, detail="Not found")
+        _require_csrf(session, csrf_header)
+        _require_mfa_step_up(session)
+        target_email = email.strip().lower()
+        existing = repository.get_user(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            email=target_email,
+        )
+        if existing is None or existing.get("status") != "invited":
+            raise HTTPException(status_code=404, detail="No pending preview invitation link")
+        raw_token, expires_at = _PREVIEW_INVITE_OUTBOX.retrieve_once(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            email=target_email,
+        )
+        repository.record_audit(
+            tenant_id=session.tenant_id,
+            company_id=session.company_id,
+            actor_subject=session.subject,
+            target_email=target_email,
+            event_type="inqilab_preview_invite_link_retrieved",
+            detail={"one_time": True},
+        )
+        emit_audit_event(
+            event_type="inqilab_preview_invite_link_retrieved",
+            outcome="allow",
+            correlation_id=getattr(request.state, "correlation_id", str(uuid4())),
+            subject=session.subject,
+            tenant_id=str(session.tenant_id),
+            detail={"target_email": target_email, "one_time": True},
+        )
+        return JSONResponse(
+            content={
+                "accept_url": f"/invite/accept#token={raw_token}",
+                "expires_at": expires_at.isoformat(),
+            },
+            headers={"Cache-Control": "no-store"},
+        )
 
     @router.post("/invitations/accept")
     def accept_invitation(
