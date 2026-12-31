@@ -321,6 +321,7 @@ _INQILAB_MANAGER_PERMISSIONS = frozenset(
         Permission.ASSET_DISPOSE_APPROVE,
         Permission.ACTIVITY_LOG_READ,
         Permission.REPORT_SCHEDULE,
+        Permission.USER_ACCESS_MANAGE,
     }
 )
 
@@ -994,6 +995,7 @@ def test_existing_inqilab_tenant_isolation_intact() -> None:
             Permission.ASSET_DISPOSE_APPROVE,
             Permission.ACTIVITY_LOG_READ,
             Permission.REPORT_SCHEDULE,
+            Permission.USER_ACCESS_MANAGE,
         }
     )
     perms = ROLE_PERMISSIONS["inqilab_manager"]
