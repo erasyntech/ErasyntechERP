@@ -1436,13 +1436,15 @@ class CmsService:
         q: str | None = None,
         visibility: str | None = None,
     ) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.list_media_assets(offset=offset, limit=limit, q=q, visibility=visibility)
         items_all = list(self.media.values())
         if q and q.strip():
             needle = q.strip().lower()
             items_all = [
                 m
                 for m in items_all
-                if needle in m.filename.lower()
+                if needle in m.filename_safe.lower()
                 or needle in (m.alt_text_en or "").lower()
                 or needle in (m.alt_text_bn or "").lower()
             ]
@@ -1455,7 +1457,7 @@ class CmsService:
             "items": [
                 {
                     "id": m.id,
-                    "filename": m.filename,
+                    "filename": m.filename_safe,
                     "mime_type": m.mime_type,
                     "byte_size": m.byte_size,
                     "alt_text_en": m.alt_text_en,
@@ -1474,6 +1476,8 @@ class CmsService:
     def list_page_revisions(
         self, *, page_id: str, offset: int = 0, limit: int = 25
     ) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.list_page_revisions(page_id=page_id, offset=offset, limit=limit)
         if page_id not in self.pages:
             raise CmsError("Page not found", 404, "not_found")
         revs = [r for r in self.revisions.values() if r.page_id == page_id]
@@ -1497,6 +1501,8 @@ class CmsService:
         }
 
     def list_slug_redirects(self, *, offset: int = 0, limit: int = 25) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.list_slug_redirects(offset=offset, limit=limit)
         items_all = list(getattr(self, "redirects", {}).values())
         return {
             "items": items_all[offset : offset + limit],
