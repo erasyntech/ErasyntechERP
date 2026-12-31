@@ -94,6 +94,8 @@ class PostgresCmsRepository:
                 trans[tr["locale"]] = {
                     "title": tr["title"],
                     "localized_slug": tr["localized_slug"],
+                    "excerpt": tr["excerpt"],
+                    "blocks_localized": tr["blocks_localized_json"],
                     "seo_title": tr["seo_title"],
                     "seo_description": tr["seo_description"],
                     "completeness_pct": tr["completeness_pct"],
@@ -315,20 +317,24 @@ class PostgresCmsRepository:
                 raise CmsError("Page not found", 404, "not_found")
             return self._build_admin_page(conn, row)
 
-    def list_admin_pages(self, *, offset: int = 0, limit: int = 25, status: str | None = None) -> dict[str, Any]:
+    def list_admin_pages(
+        self, *, offset: int = 0, limit: int = 25, status: str | None = None, page_type: str | None = None
+    ) -> dict[str, Any]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if status:
+            clauses.append("status = %s")
+            params.append(status)
+        if page_type:
+            clauses.append("page_type = %s")
+            params.append(page_type)
+        where = f"where {' and '.join(clauses)}" if clauses else ""
         with self._connect() as conn:
-            if status:
-                total = conn.execute("select count(*) as c from cms_page where status = %s", (status,)).fetchone()["c"]
-                rows = conn.execute(
-                    "select * from cms_page where status = %s order by created_at desc offset %s limit %s",
-                    (status, offset, limit),
-                ).fetchall()
-            else:
-                total = conn.execute("select count(*) as c from cms_page").fetchone()["c"]
-                rows = conn.execute(
-                    "select * from cms_page order by created_at desc offset %s limit %s",
-                    (offset, limit),
-                ).fetchall()
+            total = conn.execute(f"select count(*) as c from cms_page {where}", params).fetchone()["c"]
+            rows = conn.execute(
+                f"select * from cms_page {where} order by created_at desc offset %s limit %s",
+                [*params, offset, limit],
+            ).fetchall()
             items = [self._build_admin_page(conn, r) for r in rows]
         return {"items": items, "total": int(total), "offset": offset, "limit": limit}
 
@@ -804,6 +810,16 @@ class PostgresCmsRepository:
                 actor_id=actor_id,
                 actor_role=actor_role,
             )
+            self._audit(
+                conn,
+                event_type="cms_page_submitted",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                entity_type="cms_page",
+                entity_id=page_id,
+                outcome="success",
+                detail={"revision_id": rev_id, "from_state": "DRAFT", "to_state": "IN_REVIEW"},
+            )
             return self._build_admin_page(conn, updated)
 
     def reject_page(self, *, page_id: str, actor_id: str, actor_role: str, note: str) -> dict[str, Any]:
@@ -892,6 +908,16 @@ class PostgresCmsRepository:
                 actor_role=actor_role,
                 note=note,
             )
+            self._audit(
+                conn,
+                event_type="cms_page_approved",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                entity_type="cms_page",
+                entity_id=page_id,
+                outcome="success",
+                detail={"revision_id": str(rev["id"]), "from_state": "IN_REVIEW", "to_state": "APPROVED"},
+            )
             return self._build_admin_page(conn, updated)
 
     def publish_page(
@@ -912,6 +938,16 @@ class PostgresCmsRepository:
                 "select * from cms_content_revision where id = %s", (page["current_revision_id"],)
             ).fetchone()
             if actor_id in (rev["created_by"], rev["submitted_by"]):
+                self._audit(
+                    conn,
+                    event_type="cms_four_eyes_violation",
+                    actor_id=actor_id,
+                    actor_role=actor_role,
+                    entity_type="cms_page",
+                    entity_id=page_id,
+                    outcome="deny",
+                    detail={"action": "publish"},
+                )
                 raise CmsError(
                     "Four-eyes violation: author/submitter cannot publish own revision", 403, "four_eyes_violation"
                 )
@@ -1376,12 +1412,32 @@ class PostgresCmsRepository:
                 "fallback_locale_used": fallback_used,
             }
 
-    def list_audit_events(self, *, offset: int = 0, limit: int = 50) -> dict[str, Any]:
+    def list_audit_events(
+        self,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+        event_type: str | None = None,
+        actor: str | None = None,
+        date: str | None = None,
+    ) -> dict[str, Any]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if event_type:
+            clauses.append("event_type ilike %s")
+            params.append(f"%{event_type.strip()}%")
+        if actor:
+            clauses.append("actor_id ilike %s")
+            params.append(f"%{actor.strip()}%")
+        if date:
+            clauses.append("created_at::date = %s::date")
+            params.append(date.strip())
+        where = f"where {' and '.join(clauses)}" if clauses else ""
         with self._connect() as conn:
-            total = conn.execute("select count(*) as c from cms_audit_event").fetchone()["c"]
+            total = conn.execute(f"select count(*) as c from cms_audit_event {where}", params).fetchone()["c"]
             rows = conn.execute(
-                "select * from cms_audit_event order by created_at desc offset %s limit %s",
-                (offset, limit),
+                f"select * from cms_audit_event {where} order by created_at desc offset %s limit %s",
+                [*params, offset, limit],
             ).fetchall()
         items = [
             {
@@ -1488,3 +1544,148 @@ class PostgresCmsRepository:
             for r in rows
         ]
         return {"items": items, "total": int(total), "offset": offset, "limit": limit}
+
+    # ---- CMS 2.0 module reads/writes (migration-free, existing tables) ----
+
+    def dashboard_stats(self) -> dict[str, Any]:
+        with self._connect() as conn:
+            by_status = {
+                str(r["status"]): int(r["c"])
+                for r in conn.execute("select status, count(*) as c from cms_page group by status").fetchall()
+            }
+            by_type = {
+                str(r["page_type"]): int(r["c"])
+                for r in conn.execute("select page_type, count(*) as c from cms_page group by page_type").fetchall()
+            }
+            media_total = conn.execute("select count(*) as c from cms_media_asset where not is_deleted").fetchone()["c"]
+            media_clean = conn.execute(
+                "select count(*) as c from cms_media_asset where not is_deleted and scan_status = 'CLEAN'"
+            ).fetchone()["c"]
+            scheduled_pending = conn.execute(
+                "select count(*) as c from cms_scheduled_job where status in ('PENDING', 'RETRYING')"
+            ).fetchone()["c"]
+            redirects_total = conn.execute("select count(*) as c from cms_slug_redirect").fetchone()["c"]
+        loc = self.localization_completeness_report()
+        avg_bn = (
+            int(round(sum(i["bn_completeness_pct"] for i in loc) / len(loc))) if loc else 0
+        )
+        return {
+            "pages_total": int(sum(by_status.values())),
+            "pages_by_status": by_status,
+            "pages_by_type": by_type,
+            "pending_review": int(by_status.get("IN_REVIEW", 0)),
+            "drafts": int(by_status.get("DRAFT", 0)),
+            "published": int(by_status.get("PUBLISHED", 0)),
+            "media_total": int(media_total),
+            "media_clean": int(media_clean),
+            "scheduled_pending": int(scheduled_pending),
+            "redirects_total": int(redirects_total),
+            "avg_bn_completeness_pct": avg_bn,
+            "recent_audit": self.list_audit_events(offset=0, limit=10)["items"],
+        }
+
+    def get_admin_navigation(self, location: str) -> dict[str, Any]:
+        if location not in ("public_header", "public_footer", "portal_help"):
+            raise CmsError(f"Invalid navigation location: {location}", 422, "validation_error")
+        with self._connect() as conn:
+            row = conn.execute(
+                "select location, items_json, status, version, updated_by, updated_at "
+                "from cms_navigation_menu where location = %s",
+                (location,),
+            ).fetchone()
+        if not row:
+            return {
+                "location": location,
+                "items": [],
+                "status": "DRAFT",
+                "version": 0,
+                "updated_by": None,
+                "updated_at": None,
+            }
+        return {
+            "location": row["location"],
+            "items": row["items_json"],
+            "status": row["status"],
+            "version": int(row["version"]),
+            "updated_by": row["updated_by"],
+            "updated_at": row["updated_at"].isoformat() if row["updated_at"] else None,
+        }
+
+    def get_page_revision(self, *, page_id: str, revision_id: str) -> dict[str, Any]:
+        with self._connect() as conn:
+            rev = conn.execute(
+                "select * from cms_content_revision where id = %s and page_id = %s",
+                (revision_id, page_id),
+            ).fetchone()
+            if not rev:
+                raise CmsError("Revision not found for page", 404, "not_found")
+            trs = conn.execute(
+                "select * from cms_content_translation where revision_id = %s", (revision_id,)
+            ).fetchall()
+        translations = {
+            tr["locale"]: {
+                "title": tr["title"],
+                "localized_slug": tr["localized_slug"],
+                "excerpt": tr["excerpt"],
+                "blocks_localized": tr["blocks_localized_json"],
+                "seo_title": tr["seo_title"],
+                "seo_description": tr["seo_description"],
+                "completeness_pct": int(tr["completeness_pct"]),
+                "translation_status": tr["translation_status"],
+                "bangla_approved_by": tr["bangla_approved_by"],
+                "og_image_asset_id": str(tr["og_image_asset_id"]) if tr["og_image_asset_id"] else None,
+            }
+            for tr in trs
+        }
+        return {
+            "id": str(rev["id"]),
+            "page_id": str(rev["page_id"]),
+            "revision_number": int(rev["revision_number"]),
+            "blocks": rev["blocks_json"],
+            "change_summary": rev["change_summary"],
+            "created_by": rev["created_by"],
+            "submitted_by": rev["submitted_by"],
+            "restored_from_revision_id": str(rev["restored_from_revision_id"])
+            if rev["restored_from_revision_id"]
+            else None,
+            "created_at": rev["created_at"].isoformat(),
+            "translations": translations,
+        }
+
+    def update_media_asset(
+        self,
+        *,
+        asset_id: str,
+        actor_id: str,
+        actor_role: str,
+        alt_text_en: str | None = None,
+        alt_text_bn: str | None = None,
+        visibility: str | None = None,
+    ) -> dict[str, Any]:
+        if visibility is not None and visibility not in ("PUBLIC", "ADMIN_ONLY"):
+            raise CmsError(f"Invalid visibility: {visibility}", 422, "validation_error")
+        with self._connect() as conn, conn.transaction():
+            row = conn.execute(
+                "select * from cms_media_asset where id = %s and not is_deleted for update",
+                (asset_id,),
+            ).fetchone()
+            if not row:
+                raise CmsError("Media asset not found", 404, "not_found")
+            conn.execute(
+                "update cms_media_asset set alt_text_en = coalesce(%s, alt_text_en), "
+                "alt_text_bn = coalesce(%s, alt_text_bn), visibility = coalesce(%s, visibility), "
+                "updated_at = now() where id = %s",
+                (alt_text_en, alt_text_bn, visibility, asset_id),
+            )
+            updated = conn.execute("select * from cms_media_asset where id = %s", (asset_id,)).fetchone()
+            self._audit(
+                conn,
+                event_type="cms_media_updated",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                entity_type="cms_media_asset",
+                entity_id=asset_id,
+                outcome="allow",
+                detail={"visibility": updated["visibility"]},
+            )
+        return self.get_media_dto(asset_id)

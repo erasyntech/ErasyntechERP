@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from erasyntech_control.cms import CmsError, CmsService
 
-from .platform_permissions import PlatformPermission
+from .platform_permissions import PLATFORM_ROLE_PERMISSIONS, PlatformPermission
 from .security import SessionRecord, SessionStoreProtocol, emit_audit_event
 
 SESSION_COOKIE_NAME = "erasyntech_session"
@@ -78,6 +78,12 @@ class CmsMediaUploadBody(BaseModel):
     alt_text_en: str = Field(default="", max_length=240)
     alt_text_bn: str = Field(default="", max_length=240)
     visibility: str = Field(default="PUBLIC")
+
+
+class CmsMediaUpdateBody(BaseModel):
+    alt_text_en: str | None = Field(default=None, max_length=240)
+    alt_text_bn: str | None = Field(default=None, max_length=240)
+    visibility: str | None = Field(default=None, max_length=20)
 
 
 class CmsPreviewExchangeBody(BaseModel):
@@ -168,6 +174,7 @@ def create_cms_router(
             "authorized": True,
             "scope": scope,
             "role": session.role_name,
+            "subject": session.subject,
             "platform_permissions": sorted(p.value for p in session.platform_permissions),
             "mfa_verified": session.mfa_verified,
         }
@@ -217,9 +224,45 @@ def create_cms_router(
         offset: int = Query(default=0, ge=0),
         limit: int = Query(default=25, ge=1, le=100),
         status: str | None = Query(default=None),
+        page_type: str | None = Query(default=None),
         _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
     ) -> dict[str, Any]:
-        return cms_service.list_admin_pages(offset=offset, limit=limit, status=status)
+        return cms_service.list_admin_pages(offset=offset, limit=limit, status=status, page_type=page_type)
+
+    @router.get("/api/v1/admin/cms/dashboard")
+    def admin_cms_dashboard(
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
+    ) -> dict[str, Any]:
+        return cms_service.dashboard_stats()
+
+    @router.get("/api/v1/admin/cms/pages/{page_id}")
+    def admin_get_page(
+        page_id: str,
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
+    ) -> dict[str, Any]:
+        try:
+            return cms_service.get_admin_page(page_id)
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+
+    @router.get("/api/v1/admin/cms/roles")
+    def admin_cms_roles(
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
+    ) -> dict[str, Any]:
+        roles = [
+            {"role": role, "permissions": sorted(p.value for p in perms)}
+            for role, perms in sorted(PLATFORM_ROLE_PERMISSIONS.items())
+        ]
+        return {"roles": roles}
+
+    @router.post("/api/v1/admin/cms/scheduled/run-due")
+    def admin_run_due_scheduled(
+        _session: SessionRecord = Depends(
+            require_platform_access(PlatformPermission.CMS_PAGE_PUBLISH, write=True)
+        ),
+    ) -> dict[str, Any]:
+        jobs = cms_service.run_due_scheduled_jobs()
+        return {"jobs": jobs, "executed": len(jobs)}
 
     @router.post("/api/v1/admin/cms/pages", status_code=201)
     def admin_create_page(
@@ -467,6 +510,16 @@ def create_cms_router(
         items = cms_service.localization_completeness_report()
         return {"items": items, "total": len(items), "offset": 0, "limit": len(items) or 25}
 
+    @router.get("/api/v1/admin/cms/navigation")
+    def admin_get_navigation(
+        location: str = Query(default="public_header"),
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
+    ) -> dict[str, Any]:
+        try:
+            return cms_service.get_admin_navigation(location)
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+
     @router.put("/api/v1/admin/cms/navigation")
     def admin_upsert_navigation(
         body: CmsNavigationUpsertBody,
@@ -511,6 +564,26 @@ def create_cms_router(
                 visibility=body.visibility,
                 actor_id=session.subject,
                 actor_role=session.role_name,
+            )
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+
+    @router.put("/api/v1/admin/cms/media/{asset_id}")
+    def admin_update_media(
+        asset_id: str,
+        body: CmsMediaUpdateBody,
+        session: SessionRecord = Depends(
+            require_platform_access(PlatformPermission.CMS_MEDIA_MANAGE, write=True)
+        ),
+    ) -> dict[str, Any]:
+        try:
+            return cms_service.update_media_asset(
+                asset_id=asset_id,
+                actor_id=session.subject,
+                actor_role=session.role_name,
+                alt_text_en=body.alt_text_en,
+                alt_text_bn=body.alt_text_bn,
+                visibility=body.visibility,
             )
         except CmsError as exc:
             raise _handle_cms_error(exc) from exc
@@ -589,6 +662,17 @@ def create_cms_router(
         except CmsError as exc:
             raise _handle_cms_error(exc) from exc
 
+    @router.get("/api/v1/admin/cms/pages/{page_id}/revisions/{revision_id}")
+    def admin_get_page_revision(
+        page_id: str,
+        revision_id: str,
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
+    ) -> dict[str, Any]:
+        try:
+            return cms_service.get_page_revision(page_id=page_id, revision_id=revision_id)
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+
     @router.get("/api/v1/admin/cms/redirects")
     def admin_list_redirects(
         offset: int = Query(default=0, ge=0),
@@ -601,8 +685,13 @@ def create_cms_router(
     def admin_cms_audit(
         offset: int = Query(default=0, ge=0),
         limit: int = Query(default=50, ge=1, le=100),
+        event_type: str | None = Query(default=None, max_length=80),
+        actor: str | None = Query(default=None, max_length=120),
+        date: str | None = Query(default=None, max_length=10),
         _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_AUDIT_READ)),
     ) -> dict[str, Any]:
-        return cms_service.list_audit_events(offset=offset, limit=limit)
+        return cms_service.list_audit_events(
+            offset=offset, limit=limit, event_type=event_type, actor=actor, date=date
+        )
 
     return router

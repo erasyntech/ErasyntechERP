@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
@@ -80,6 +80,20 @@ const FOOTER_COPY = {
   },
 } as const;
 
+type CmsNavItem = { href: string; label: { "en-US": string; "bn-BD": string } };
+
+function mapCmsNav(raw: unknown): CmsNavItem[] {
+  if (!Array.isArray(raw)) return [];
+  const out: CmsNavItem[] = [];
+  for (const it of raw as Array<Record<string, unknown>>) {
+    const url = typeof it.url === "string" ? it.url : "";
+    const labelEn = typeof it.label_en === "string" && it.label_en ? it.label_en : typeof it.label === "string" ? it.label : "";
+    const labelBn = typeof it.label_bn === "string" && it.label_bn ? it.label_bn : labelEn;
+    if (url && labelEn) out.push({ href: url, label: { "en-US": labelEn, "bn-BD": labelBn } });
+  }
+  return out;
+}
+
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { status } = useAuth();
@@ -87,6 +101,66 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
   const actions = HEADER_ACTIONS[locale];
   const f = FOOTER_COPY[locale];
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [cmsNav, setCmsNav] = useState<CmsNavItem[] | null>(null);
+  const [cmsFooterNav, setCmsFooterNav] = useState<CmsNavItem[]>([]);
+  const [theme, setTheme] = useState<Record<string, string> | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [hRes, fRes, tRes] = await Promise.allSettled([
+          fetch("/api/v1/public/cms/navigation?location=public_header"),
+          fetch("/api/v1/public/cms/navigation?location=public_footer"),
+          fetch("/api/v1/public/cms/pages/__site_theme__?locale=en-US"),
+        ]);
+        if (cancelled) return;
+        if (hRes.status === "fulfilled" && hRes.value.ok) {
+          const data = (await hRes.value.json()) as { items?: unknown };
+          const mapped = mapCmsNav(data.items);
+          if (mapped.length) setCmsNav(mapped);
+        }
+        if (fRes.status === "fulfilled" && fRes.value.ok) {
+          const data = (await fRes.value.json()) as { items?: unknown };
+          setCmsFooterNav(mapCmsNav(data.items));
+        }
+        if (tRes.status === "fulfilled" && tRes.value.ok) {
+          const data = (await tRes.value.json()) as { blocks?: Array<Record<string, unknown>> };
+          const blk = (data.blocks ?? []).find((b) => b.type === "site_settings");
+          const s = (blk?.settings ?? {}) as Record<string, unknown>;
+          const settings: Record<string, string> = {};
+          for (const k of ["site_name", "tagline", "primary_color", "accent_color", "logo_asset_id", "footer_text"]) {
+            if (typeof s[k] === "string" && s[k]) settings[k] = s[k] as string;
+          }
+          if (Object.keys(settings).length) setTheme(settings);
+          if (settings.logo_asset_id) {
+            try {
+              const mRes = await fetch(`/api/v1/public/cms/media/${encodeURIComponent(settings.logo_asset_id)}`);
+              if (mRes.ok) {
+                const mData = (await mRes.json()) as { cdn_url?: string | null };
+                if (!cancelled && mData.cdn_url) setLogoUrl(mData.cdn_url);
+              }
+            } catch {
+              /* logo is decorative; fallback to brand mark */
+            }
+          }
+        }
+      } catch {
+        /* CMS chrome unavailable (e.g. static export) — built-in navigation remains */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const headerNav: readonly CmsNavItem[] = cmsNav ?? PUBLIC_NAV;
+  const brandName = theme?.site_name || "Erasyntech ERP";
+  const brandTagline = theme?.tagline || "Enterprise SaaS";
+  const brandStyle = theme?.primary_color
+    ? { background: `linear-gradient(90deg, ${theme.primary_color}, ${theme.accent_color || theme.primary_color})` }
+    : undefined;
 
   return (
     <div className="flex min-h-screen flex-col bg-white text-slate-900 dark:bg-[#080D24] dark:text-slate-100">
@@ -97,15 +171,23 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
               href="/"
               className="flex items-center gap-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0033CC]"
             >
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-r from-[#5A00D6] via-[#0033CC] to-[#00D4FF] text-sm font-bold text-white shadow-sm">
-                E
-              </div>
+              {logoUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={logoUrl} alt="" className="h-8 w-8 rounded-lg object-contain" />
+              ) : (
+                <div
+                  style={brandStyle}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-r from-[#5A00D6] via-[#0033CC] to-[#00D4FF] text-sm font-bold text-white shadow-sm"
+                >
+                  E
+                </div>
+              )}
               <div className="leading-tight">
                 <span className="block text-sm font-semibold tracking-tight text-[#001A99] dark:text-white">
-                  Erasyntech ERP
+                  {brandName}
                 </span>
                 <span className="block text-[10px] font-medium uppercase tracking-wider text-black dark:text-[#00D4FF]">
-                  Enterprise SaaS
+                  {brandTagline}
                 </span>
               </div>
             </Link>
@@ -114,7 +196,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
               aria-label="Public navigation"
               className="hidden items-center gap-1 lg:flex"
             >
-              {PUBLIC_NAV.map((item) => {
+              {headerNav.map((item) => {
                 const active =
                   item.href === "/"
                     ? pathname === "/"
@@ -174,7 +256,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
         {mobileOpen && (
           <div className="border-t border-slate-200 bg-white px-4 py-4 lg:hidden dark:border-slate-800 dark:bg-slate-950">
             <nav aria-label="Mobile public navigation" className="space-y-1">
-              {PUBLIC_NAV.map((item) => {
+              {headerNav.map((item) => {
                 const active =
                   item.href === "/"
                     ? pathname === "/"
@@ -229,6 +311,9 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
               <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                 {f.tagline}
               </p>
+              {theme?.footer_text ? (
+                <p className="text-xs leading-relaxed text-slate-500 dark:text-slate-400">{theme.footer_text}</p>
+              ) : null}
             </div>
 
             <div>
@@ -251,6 +336,13 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                     {f.onboarding}
                   </Link>
                 </li>
+                {cmsFooterNav.map((item) => (
+                  <li key={item.href}>
+                    <Link href={item.href} className="hover:text-teal-600">
+                      {item.label[locale]}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
 

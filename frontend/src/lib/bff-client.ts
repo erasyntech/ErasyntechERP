@@ -79,11 +79,14 @@ export interface AdminCmsPageDto {
     {
       title: string;
       localized_slug: string;
+      excerpt?: string;
+      blocks_localized?: Array<Record<string, unknown>>;
       seo_title: string;
       seo_description: string;
       completeness_pct: number;
       translation_status: string;
       bangla_approved_by: string | null;
+      og_image_asset_id?: string | null;
     }
   >;
   blocks: Array<Record<string, unknown>>;
@@ -320,9 +323,69 @@ export const bffApi = {
       body: JSON.stringify({ name, city: city || null }),
     }),
   cms: {
-    listPages: (offset = 0, limit = 25) =>
+    listPages: (offset = 0, limit = 25, pageType?: string) =>
       bffFetch<PaginatedResponse<AdminCmsPageDto>>(
-        `/api/v1/admin/cms/pages?offset=${offset}&limit=${limit}`
+        `/api/v1/admin/cms/pages?offset=${offset}&limit=${limit}${pageType ? `&page_type=${encodeURIComponent(pageType)}` : ""}`
+      ),
+    getPage: (pageId: string) =>
+      bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${encodeURIComponent(pageId)}`),
+    updatePage: (pageId: string, expectedVersion: number, blocks: Array<Record<string, unknown>>, changeSummary: string) =>
+      bffFetch<AdminCmsPageDto>(`/api/v1/admin/cms/pages/${encodeURIComponent(pageId)}`, {
+        method: "PUT",
+        body: JSON.stringify({ expected_version: expectedVersion, blocks, change_summary: changeSummary }),
+      }),
+    dashboard: () => bffFetch<Record<string, unknown>>("/api/v1/admin/cms/dashboard"),
+    roles: () => bffFetch<{ roles: Array<{ role: string; permissions: string[] }> }>("/api/v1/admin/cms/roles"),
+    runScheduled: () =>
+      bffFetch<{ jobs: Array<Record<string, unknown>>; executed: number }>("/api/v1/admin/cms/scheduled/run-due", {
+        method: "POST",
+      }),
+    getRevision: (pageId: string, revisionId: string) =>
+      bffFetch<Record<string, unknown>>(
+        `/api/v1/admin/cms/pages/${encodeURIComponent(pageId)}/revisions/${encodeURIComponent(revisionId)}`
+      ),
+    getNavigation: (location: string) =>
+      bffFetch<{ location: string; items: Array<Record<string, unknown>>; status: string; version: number }>(
+        `/api/v1/admin/cms/navigation?location=${encodeURIComponent(location)}`
+      ),
+    upsertNavigation: (location: string, items: Array<Record<string, unknown>>, publish: boolean) =>
+      bffFetch<Record<string, unknown>>("/api/v1/admin/cms/navigation", {
+        method: "PUT",
+        body: JSON.stringify({ location, items, publish }),
+      }),
+    uploadMedia: (payload: {
+      filename: string;
+      declared_mime: string;
+      content_base64: string;
+      alt_text_en?: string;
+      alt_text_bn?: string;
+      visibility?: string;
+    }) =>
+      bffFetch<Record<string, unknown>>("/api/v1/admin/cms/media", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    updateMedia: (
+      assetId: string,
+      payload: { alt_text_en?: string; alt_text_bn?: string; visibility?: string }
+    ) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/admin/cms/media/${encodeURIComponent(assetId)}`, {
+        method: "PUT",
+        body: JSON.stringify(payload),
+      }),
+    deleteMedia: (assetId: string) =>
+      bffFetch<Record<string, unknown>>(`/api/v1/admin/cms/media/${encodeURIComponent(assetId)}`, {
+        method: "DELETE",
+      }),
+    upsertTranslation: (revisionId: string, payload: Record<string, unknown>) =>
+      bffFetch<Record<string, unknown>>(
+        `/api/v1/admin/cms/revisions/${encodeURIComponent(revisionId)}/translations`,
+        { method: "PUT", body: JSON.stringify(payload) }
+      ),
+    approveBangla: (revisionId: string) =>
+      bffFetch<Record<string, unknown>>(
+        `/api/v1/admin/cms/revisions/${encodeURIComponent(revisionId)}/approve-bangla`,
+        { method: "POST" }
       ),
     createPage: (payload: {
       page_type: string;
@@ -373,8 +436,20 @@ export const bffApi = {
       bffFetch<PaginatedResponse<CmsLocalizationItemDto>>(
         "/api/v1/admin/cms/localization/completeness"
       ),
-    listAudit: () =>
-      bffFetch<PaginatedResponse<CmsAuditEventDto>>("/api/v1/admin/cms/audit"),
+    listAudit: (params?: { offset?: number; limit?: number; event_type?: string; actor?: string; date?: string }) => {
+      const qs = new URLSearchParams();
+      if (params?.offset !== undefined) qs.set("offset", String(params.offset));
+      if (params?.limit !== undefined) qs.set("limit", String(params.limit));
+      if (params?.event_type) qs.set("event_type", params.event_type);
+      if (params?.actor) qs.set("actor", params.actor);
+      if (params?.date) qs.set("date", params.date);
+      const suffix = qs.toString() ? `?${qs.toString()}` : "";
+      return bffFetch<PaginatedResponse<CmsAuditEventDto>>(`/api/v1/admin/cms/audit${suffix}`);
+    },
+    listRedirects: (offset = 0, limit = 25) =>
+      bffFetch<PaginatedResponse<Record<string, unknown>>>(
+        `/api/v1/admin/cms/redirects?offset=${offset}&limit=${limit}`
+      ),
   },
   inqilab: {
     listProducts: (offset = 0, limit = 50) =>

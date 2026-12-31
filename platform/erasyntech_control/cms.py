@@ -357,10 +357,26 @@ class CmsService:
             return
         self._idempotency[(actor_id, endpoint, idempotency_key)] = (payload_hash, response)
 
-    def list_audit_events(self, *, offset: int = 0, limit: int = 50) -> dict[str, Any]:
+    def list_audit_events(
+        self,
+        *,
+        offset: int = 0,
+        limit: int = 50,
+        event_type: str | None = None,
+        actor: str | None = None,
+        date: str | None = None,
+    ) -> dict[str, Any]:
         if self._repo is not None:
-            return self._repo.list_audit_events(offset=offset, limit=limit)
+            return self._repo.list_audit_events(
+                offset=offset, limit=limit, event_type=event_type, actor=actor, date=date
+            )
         items = list(reversed(self.audit_events))
+        if event_type:
+            items = [i for i in items if event_type.lower() in i["event_type"].lower()]
+        if actor:
+            items = [i for i in items if actor.lower() in i["actor_id"].lower()]
+        if date:
+            items = [i for i in items if i["created_at"].startswith(date.strip())]
         return {"items": items[offset : offset + limit], "total": len(items), "offset": offset, "limit": limit}
 
     # ---- M1.1: Pages & Revisions ----
@@ -531,6 +547,8 @@ class CmsService:
                     trans[loc] = {
                         "title": tr.title,
                         "localized_slug": tr.localized_slug,
+                        "excerpt": tr.excerpt,
+                        "blocks_localized": tr.blocks_localized_json,
                         "seo_title": tr.seo_title,
                         "seo_description": tr.seo_description,
                         "completeness_pct": tr.completeness_pct,
@@ -552,10 +570,16 @@ class CmsService:
             "blocks": rev.blocks_json if rev else [],
         }
 
-    def list_admin_pages(self, *, offset: int = 0, limit: int = 25, status: str | None = None) -> dict[str, Any]:
+    def list_admin_pages(
+        self, *, offset: int = 0, limit: int = 25, status: str | None = None, page_type: str | None = None
+    ) -> dict[str, Any]:
         if self._repo is not None:
-            return self._repo.list_admin_pages(offset=offset, limit=limit, status=status)
-        items = [self.get_admin_page(p.id) for p in self.pages.values() if not status or p.status == status]
+            return self._repo.list_admin_pages(offset=offset, limit=limit, status=status, page_type=page_type)
+        items = [
+            self.get_admin_page(p.id)
+            for p in self.pages.values()
+            if (not status or p.status == status) and (not page_type or p.page_type == page_type)
+        ]
         total = len(items)
         return {"items": items[offset : offset + limit], "total": total, "offset": offset, "limit": limit}
 
@@ -961,6 +985,15 @@ class CmsService:
             actor_id=actor_id,
             actor_role=actor_role,
         )
+        self._audit(
+            event_type="cms_page_submitted",
+            actor_id=actor_id,
+            actor_role=actor_role,
+            entity_type="cms_page",
+            entity_id=page.id,
+            outcome="success",
+            detail={"revision_id": rev.id, "from_state": "DRAFT", "to_state": "IN_REVIEW"},
+        )
         return self.get_admin_page(page.id)
 
     def reject_page(self, *, page_id: str, actor_id: str, actor_role: str, note: str) -> dict[str, Any]:
@@ -1040,6 +1073,15 @@ class CmsService:
             actor_role=actor_role,
             note=note,
         )
+        self._audit(
+            event_type="cms_page_approved",
+            actor_id=actor_id,
+            actor_role=actor_role,
+            entity_type="cms_page",
+            entity_id=page.id,
+            outcome="success",
+            detail={"revision_id": rev.id, "from_state": "IN_REVIEW", "to_state": "APPROVED"},
+        )
         return self.get_admin_page(page.id)
 
     def publish_page(
@@ -1065,6 +1107,15 @@ class CmsService:
             raise CmsError("Only APPROVED pages can be published", 409, "invalid_state")
         rev = self.revisions[page.current_revision_id]
         if actor_id in (rev.created_by, rev.submitted_by):
+            self._audit(
+                event_type="cms_four_eyes_violation",
+                actor_id=actor_id,
+                actor_role=actor_role,
+                entity_type="cms_page",
+                entity_id=page.id,
+                outcome="deny",
+                detail={"action": "publish"},
+            )
             raise CmsError("Four-eyes violation: author/submitter cannot publish own revision", 403, "four_eyes_violation")
         self._validate_referenced_media_clean(rev)
 
@@ -1510,3 +1561,125 @@ class CmsService:
             "offset": offset,
             "limit": limit,
         }
+
+    # ---- CMS 2.0 module reads/writes (migration-free, existing tables) ----
+
+    def dashboard_stats(self) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.dashboard_stats()
+        by_status: dict[str, int] = {}
+        by_type: dict[str, int] = {}
+        for p in self.pages.values():
+            by_status[p.status] = by_status.get(p.status, 0) + 1
+            by_type[p.page_type] = by_type.get(p.page_type, 0) + 1
+        loc = self.localization_completeness_report()
+        live_media = [m for m in self.media.values() if not m.is_deleted]
+        return {
+            "pages_total": len(self.pages),
+            "pages_by_status": by_status,
+            "pages_by_type": by_type,
+            "pending_review": by_status.get("IN_REVIEW", 0),
+            "drafts": by_status.get("DRAFT", 0),
+            "published": by_status.get("PUBLISHED", 0),
+            "media_total": len(live_media),
+            "media_clean": sum(1 for m in live_media if m.scan_status == "CLEAN"),
+            "scheduled_pending": sum(
+                1 for j in self.scheduled_jobs.values() if j.status in ("PENDING", "RETRYING")
+            ),
+            "redirects_total": len(getattr(self, "redirects", {})),
+            "avg_bn_completeness_pct": int(round(sum(i["bn_completeness_pct"] for i in loc) / len(loc))) if loc else 0,
+            "recent_audit": list(reversed(self.audit_events))[:10],
+        }
+
+    def get_admin_navigation(self, location: str) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.get_admin_navigation(location)
+        if location not in ("public_header", "public_footer", "portal_help"):
+            raise CmsError(f"Invalid navigation location: {location}", 422, "validation_error")
+        nav = self.navigation.get(location)
+        if not nav:
+            return {
+                "location": location,
+                "items": [],
+                "status": "DRAFT",
+                "version": 0,
+                "updated_by": None,
+                "updated_at": None,
+            }
+        return dict(nav)
+
+    def get_page_revision(self, *, page_id: str, revision_id: str) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.get_page_revision(page_id=page_id, revision_id=revision_id)
+        rev = self.revisions.get(revision_id)
+        if not rev or rev.page_id != page_id:
+            raise CmsError("Revision not found for page", 404, "not_found")
+        translations: dict[str, Any] = {}
+        for loc in VALID_LOCALES:
+            tr = self.translations.get((revision_id, loc))
+            if tr:
+                translations[loc] = {
+                    "title": tr.title,
+                    "localized_slug": tr.localized_slug,
+                    "excerpt": tr.excerpt,
+                    "blocks_localized": tr.blocks_localized_json,
+                    "seo_title": tr.seo_title,
+                    "seo_description": tr.seo_description,
+                    "completeness_pct": tr.completeness_pct,
+                    "translation_status": tr.translation_status,
+                    "bangla_approved_by": tr.bangla_approved_by,
+                    "og_image_asset_id": tr.og_image_asset_id,
+                }
+        return {
+            "id": rev.id,
+            "page_id": rev.page_id,
+            "revision_number": rev.revision_number,
+            "blocks": rev.blocks_json,
+            "change_summary": rev.change_summary,
+            "created_by": rev.created_by,
+            "submitted_by": rev.submitted_by,
+            "restored_from_revision_id": rev.restored_from_revision_id,
+            "created_at": rev.created_at.isoformat(),
+            "translations": translations,
+        }
+
+    def update_media_asset(
+        self,
+        *,
+        asset_id: str,
+        actor_id: str,
+        actor_role: str,
+        alt_text_en: str | None = None,
+        alt_text_bn: str | None = None,
+        visibility: str | None = None,
+    ) -> dict[str, Any]:
+        if self._repo is not None:
+            return self._repo.update_media_asset(
+                asset_id=asset_id,
+                actor_id=actor_id,
+                actor_role=actor_role,
+                alt_text_en=alt_text_en,
+                alt_text_bn=alt_text_bn,
+                visibility=visibility,
+            )
+        if visibility is not None and visibility not in ("PUBLIC", "ADMIN_ONLY"):
+            raise CmsError(f"Invalid visibility: {visibility}", 422, "validation_error")
+        rec = self.media.get(asset_id)
+        if not rec or rec.is_deleted:
+            raise CmsError("Media asset not found", 404, "not_found")
+        if alt_text_en is not None:
+            rec.alt_text_en = alt_text_en
+        if alt_text_bn is not None:
+            rec.alt_text_bn = alt_text_bn
+        if visibility is not None:
+            rec.visibility = visibility
+        self._audit(
+            event_type="cms_media_updated",
+            actor_id=actor_id,
+            actor_role=actor_role,
+            entity_type="cms_media_asset",
+            entity_id=asset_id,
+            outcome="allow",
+            detail={"visibility": rec.visibility},
+        )
+        return self.get_media_dto(asset_id)
