@@ -53,6 +53,27 @@ class PostgresControlPlaneBackend:
     def close(self) -> None:
         self._pool.close()
 
+    def _lookup_persistent_account(
+        self, email: str
+    ) -> tuple[str, frozenset[UUID], UUID, str] | None:
+        """Fallback lookup in public.inqilab_user_account for active dynamically managed users."""
+        try:
+            with self._connect() as conn:
+                row = conn.execute(
+                    """
+                    SELECT role_template, tenant_id, tryton_login
+                    FROM public.inqilab_user_account
+                    WHERE email = %s AND status = 'active'
+                    """,
+                    (email.strip().lower(),),
+                ).fetchone()
+            if not row:
+                return None
+            tid = UUID(str(row["tenant_id"]))
+            return (str(row["role_template"]), frozenset({tid}), tid, str(row["tryton_login"]))
+        except Exception:
+            return None
+
     def get_account_metadata(
         self, email: str
     ) -> tuple[str, str, frozenset[UUID], UUID] | None:
@@ -63,7 +84,7 @@ class PostgresControlPlaneBackend:
         ``tryton_login``.
         """
         key = email.strip().lower()
-        entry = self._accounts.get(key)
+        entry = self._accounts.get(key) or self._lookup_persistent_account(key)
         if entry is None:
             return None
         role_name, tenant_ids, default_tenant_id, _tryton_login = entry
@@ -72,7 +93,8 @@ class PostgresControlPlaneBackend:
     def authenticate_account(
         self, email: str, password: str
     ) -> tuple[str, str, str, frozenset[UUID], UUID, int, frozenset[int]]:
-        entry = self._accounts.get(email.strip().lower())
+        key = email.strip().lower()
+        entry = self._accounts.get(key) or self._lookup_persistent_account(key)
         if entry is None:
             raise BffAuthError("Invalid credentials")
         role_name, tenant_ids, default_tenant_id, tryton_login = entry

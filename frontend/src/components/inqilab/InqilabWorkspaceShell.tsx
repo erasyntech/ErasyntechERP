@@ -15,6 +15,7 @@ import {
   Package,
   ShieldAlert,
   ShoppingCart,
+  Users,
   Warehouse,
   Wrench,
   X,
@@ -102,6 +103,12 @@ const INQILAB_NAV: readonly NavLink[] = [
     label: "Inventory Control",
     icon: ClipboardCheck,
     permission: "inventory:read",
+  },
+  {
+    href: "/workspace/inqilab/access",
+    label: "Users & Access",
+    icon: Users,
+    permission: "inqilab:access:manage",
   },
 ];
 

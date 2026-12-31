@@ -95,6 +95,7 @@ class Permission(str, Enum):
     TIMESHEET_READ = "timesheet:read"
     ATTENDANCE_READ = "attendance:read"
     ADMIN_USERS_READ = "admin:users:read"
+    USER_ACCESS_MANAGE = "inqilab:access:manage"
 
 
 ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
@@ -189,6 +190,7 @@ ROLE_PERMISSIONS: dict[str, frozenset[Permission]] = {
             Permission.STOCK_ADJUST_APPROVE,
             Permission.ACTIVITY_LOG_READ,
             Permission.REPORT_SCHEDULE,
+            Permission.USER_ACCESS_MANAGE,
         }
     ),
 }
