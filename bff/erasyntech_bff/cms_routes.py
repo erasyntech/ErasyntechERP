@@ -567,6 +567,36 @@ def create_cms_router(
         )
         return {"revoked_count": count}
 
+    @router.get("/api/v1/admin/cms/media")
+    def admin_list_media(
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=25, ge=1, le=100),
+        q: str | None = Query(default=None, max_length=120),
+        visibility: str | None = Query(default=None, max_length=20),
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_MEDIA_MANAGE)),
+    ) -> dict[str, Any]:
+        return cms_service.list_media_assets(offset=offset, limit=limit, q=q, visibility=visibility)
+
+    @router.get("/api/v1/admin/cms/pages/{page_id}/revisions")
+    def admin_list_page_revisions(
+        page_id: str,
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=25, ge=1, le=100),
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
+    ) -> dict[str, Any]:
+        try:
+            return cms_service.list_page_revisions(page_id=page_id, offset=offset, limit=limit)
+        except CmsError as exc:
+            raise _handle_cms_error(exc) from exc
+
+    @router.get("/api/v1/admin/cms/redirects")
+    def admin_list_redirects(
+        offset: int = Query(default=0, ge=0),
+        limit: int = Query(default=25, ge=1, le=100),
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
+    ) -> dict[str, Any]:
+        return cms_service.list_slug_redirects(offset=offset, limit=limit)
+
     @router.get("/api/v1/admin/cms/audit")
     def admin_cms_audit(
         offset: int = Query(default=0, ge=0),

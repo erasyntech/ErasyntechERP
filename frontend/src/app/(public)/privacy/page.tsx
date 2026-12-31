@@ -19,7 +19,7 @@ const COPY = {
       },
       {
         heading: "2. How Information Is Used",
-        body: "Direct email inquiries are used solely to respond to demo requests, onboarding questions, and implementation discussions.",
+        body: "Direct email inquiries are used solely to respond to preview requests, onboarding questions, and implementation discussions.",
       },
       {
         heading: "3. Cookies and Local Storage",

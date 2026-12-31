@@ -193,7 +193,7 @@ export default function OnboardingPage() {
                         )}
                       </div>
                       <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                        {mod.category} · ${mod.illustrativeMonthlyUsd}/mo (demo)
+                        {mod.category} · ${mod.illustrativeMonthlyUsd}/mo (illustrative)
                       </p>
                     </div>
                     <div
@@ -228,7 +228,7 @@ export default function OnboardingPage() {
       {step === 3 && (
         <Card>
           <CardHeader>
-            <CardTitle>Step 3: Workspace Localization & Demo Summary</CardTitle>
+            <CardTitle>Step 3: Workspace Localization &amp; Summary</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
