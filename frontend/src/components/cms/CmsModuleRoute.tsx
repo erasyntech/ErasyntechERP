@@ -1,66 +1,74 @@
-import React from "react";
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { CmsAdminClient, type CmsTabId } from "@/components/cms/CmsAdminClient";
+"use client";
 
-const BFF_ORIGIN = process.env.BFF_INTERNAL_URL || "http://127.0.0.1:8000";
-const SESSION_COOKIE_NAME = "erasyntech_session";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CmsAdminClient, type CmsTabId } from "@/components/cms/CmsAdminClient";
+import { BffApiError, bffFetch } from "@/lib/bff-client";
+
+interface CmsSessionContext {
+  platformPermissions: string[];
+  roleName: string;
+  subject: string;
+}
 
 /**
- * Shared SSR guard for every CMS 2.0 module route. Mirrors the original
- * /admin/cms guard: no cookie -> login, BFF 401 -> login, other non-ok ->
- * 403 message, verification failure -> 503 message (fail-closed).
- * The BFF proxy (src/proxy.ts) enforces the same check at the edge.
+ * Static-export-compatible CMS route guard.
+ *
+ * The CMS admin must run inside the Cloudflare Pages static export, where
+ * server cookies()/redirect() and force-dynamic are unavailable. This client
+ * guard verifies the session via the existing BFF endpoint
+ * `GET /api/v1/admin/session?scope=cms` (401 without a session, 403 when
+ * MFA is unverified or CMS_PAGE_READ is missing) and renders nothing but a
+ * loading state until authorization succeeds. Every BFF API call remains
+ * independently authorized server-side (session + MFA + permission + CSRF),
+ * so hiding content here is never the security boundary.
  */
-export async function CmsModuleRoute({ tab, nextPath }: { tab: CmsTabId; nextPath: string }) {
-  const cookieStore = await cookies();
-  const sessionCookie = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  if (!sessionCookie) {
-    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
-  }
+export function CmsModuleRoute({ tab, nextPath }: { tab: CmsTabId; nextPath: string }) {
+  const router = useRouter();
+  const [ctx, setCtx] = useState<CmsSessionContext | null>(null);
+  const [deniedMessage, setDeniedMessage] = useState<string | null>(null);
 
-  let shouldRedirectLogin = false;
-  let deniedMessage: string | null = null;
-  let platformPermissions: string[] = [];
-  let roleName = "";
-  let subject = "";
+  useEffect(() => {
+    let cancelled = false;
+    bffFetch<{ platform_permissions?: string[]; role?: string; subject?: string }>(
+      "/api/v1/admin/session?scope=cms"
+    )
+      .then((data) => {
+        if (cancelled) return;
+        setCtx({
+          platformPermissions: Array.isArray(data.platform_permissions) ? data.platform_permissions : [],
+          roleName: typeof data.role === "string" ? data.role : "",
+          subject: typeof data.subject === "string" ? data.subject : "",
+        });
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (err instanceof BffApiError && err.status === 401) {
+          router.replace(`/login?next=${encodeURIComponent(nextPath)}`);
+          return;
+        }
+        if (err instanceof BffApiError && err.status === 403) {
+          setDeniedMessage("403 Forbidden: CMS Administrator permissions required.");
+          return;
+        }
+        setDeniedMessage("503 Service Unavailable: Unable to verify CMS administrator session.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [nextPath, router]);
 
-  try {
-    const res = await fetch(`${BFF_ORIGIN}/api/v1/admin/session?scope=cms`, {
-      method: "GET",
-      headers: { Cookie: `${SESSION_COOKIE_NAME}=${sessionCookie}` },
-      cache: "no-store",
-    });
-    if (res.status === 401) {
-      shouldRedirectLogin = true;
-    } else if (!res.ok) {
-      deniedMessage = "403 Forbidden: CMS Administrator permissions required.";
-    } else {
-      const data = (await res.json()) as {
-        platform_permissions?: string[];
-        role?: string;
-        subject?: string;
-      };
-      platformPermissions = Array.isArray(data.platform_permissions) ? data.platform_permissions : [];
-      roleName = typeof data.role === "string" ? data.role : "";
-      subject = typeof data.subject === "string" ? data.subject : "";
-    }
-  } catch {
-    deniedMessage = "503 Service Unavailable: Unable to verify CMS administrator session.";
-  }
-
-  if (shouldRedirectLogin) {
-    redirect(`/login?next=${encodeURIComponent(nextPath)}`);
-  }
   if (deniedMessage) {
     return <div className="p-8 text-center text-sm text-red-600">{deniedMessage}</div>;
   }
-
+  if (!ctx) {
+    return <div className="p-8 text-center text-sm text-slate-500">Verifying CMS access…</div>;
+  }
   return (
     <CmsAdminClient
-      platformPermissions={platformPermissions}
-      roleName={roleName}
-      subject={subject}
+      platformPermissions={ctx.platformPermissions}
+      roleName={ctx.roleName}
+      subject={ctx.subject}
       initialTab={tab}
     />
   );

@@ -82,6 +82,14 @@ try {
     path.join(stageDir, "src/app/invite")
   );
 
+  // CMS 2.0 admin (all 16 module routes). These pages are client-guarded
+  // (CmsModuleRoute verifies the BFF session client-side), so they are
+  // static-export compatible; the Super Admin /admin SSR page is not staged.
+  copyFiltered(
+    path.join(frontendDir, "src/app/(admin)/admin/cms"),
+    path.join(stageDir, "src/app/(admin)/admin/cms")
+  );
+
   // Authenticated app shell, /erp dashboard (post-login target), and Inqilab workspace.
   // Exclude dynamic assets/[id] segment from static export; assets/detail?id=<id> handles it.
   copyFiltered(
