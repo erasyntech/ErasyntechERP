@@ -75,6 +75,7 @@ def migrated(control_dsn: str) -> list[str]:
         "008_encrypted_mfa_secrets",
         "009_contact_enquiry",
         "010_contact_enquiry_rls",
+        "011_inqilab_user_access",
     ], applied
     return applied
 

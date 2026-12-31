@@ -21,6 +21,7 @@ def test_core_migration_is_recorded(conn: psycopg.Connection) -> None:
         "008_encrypted_mfa_secrets",
         "009_contact_enquiry",
         "010_contact_enquiry_rls",
+        "011_inqilab_user_access",
     ]
 
 
