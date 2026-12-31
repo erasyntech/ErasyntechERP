@@ -98,13 +98,23 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { status } = useAuth();
   const { locale } = useLocale();
-  const actions = HEADER_ACTIONS[locale];
-  const f = FOOTER_COPY[locale];
   const [mobileOpen, setMobileOpen] = useState(false);
   const [cmsNav, setCmsNav] = useState<CmsNavItem[] | null>(null);
   const [cmsFooterNav, setCmsFooterNav] = useState<CmsNavItem[]>([]);
   const [theme, setTheme] = useState<Record<string, string> | null>(null);
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const actions = {
+    ...HEADER_ACTIONS[locale],
+    signIn: theme?.sign_in_label || HEADER_ACTIONS[locale].signIn,
+    getStarted: theme?.get_started_label || HEADER_ACTIONS[locale].getStarted,
+  };
+  const f = {
+    ...FOOTER_COPY[locale],
+    platformHeading: theme?.footer_platform_heading || FOOTER_COPY[locale].platformHeading,
+    workspacesHeading: theme?.footer_workspaces_heading || FOOTER_COPY[locale].workspacesHeading,
+    accountHeading: theme?.footer_account_heading || FOOTER_COPY[locale].accountHeading,
+    copyright: theme?.copyright_text || FOOTER_COPY[locale].copyright,
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -130,7 +140,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           const blk = (data.blocks ?? []).find((b) => b.type === "site_settings");
           const s = (blk?.settings ?? {}) as Record<string, unknown>;
           const settings: Record<string, string> = {};
-          for (const k of ["site_name", "tagline", "primary_color", "accent_color", "logo_asset_id", "favicon_asset_id", "font_family", "footer_text"]) {
+          for (const k of ["site_name", "tagline", "primary_color", "accent_color", "logo_asset_id", "favicon_asset_id", "font_family", "footer_text", "sign_in_label", "get_started_label", "get_started_href", "footer_platform_heading", "footer_workspaces_heading", "footer_account_heading", "copyright_text"]) {
             if (typeof s[k] === "string" && s[k]) settings[k] = s[k] as string;
           }
           if (Object.keys(settings).length) setTheme(settings);
@@ -260,7 +270,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                   {status === "authenticated" ? actions.account : actions.signIn}
                 </Button>
               </Link>
-              <Link href="/register">
+              <Link href={theme?.get_started_href || "/register"}>
                 <Button size="sm">{actions.getStarted}</Button>
               </Link>
             </div>
@@ -314,7 +324,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                   {status === "authenticated" ? actions.account : actions.signIn}
                 </Button>
               </Link>
-              <Link href="/register" onClick={() => setMobileOpen(false)}>
+              <Link href={theme?.get_started_href || "/register"} onClick={() => setMobileOpen(false)}>
                 <Button size="sm">{actions.getStarted}</Button>
               </Link>
             </div>

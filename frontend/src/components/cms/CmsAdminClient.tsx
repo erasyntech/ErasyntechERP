@@ -168,6 +168,13 @@ export function CmsAdminClient({
     favicon_asset_id: "",
     font_family: "",
     footer_text: "",
+    sign_in_label: "",
+    get_started_label: "",
+    get_started_href: "/register",
+    footer_platform_heading: "",
+    footer_workspaces_heading: "",
+    footer_account_heading: "",
+    copyright_text: "",
   });
   // Navigation / Header & Footer (modules 5-6)
   const [navLocation, setNavLocation] = useState("public_header");
@@ -528,6 +535,13 @@ export function CmsAdminClient({
         favicon_asset_id: String(s.favicon_asset_id ?? ""),
         font_family: String(s.font_family ?? ""),
         footer_text: String(s.footer_text ?? ""),
+        sign_in_label: String(s.sign_in_label ?? ""),
+        get_started_label: String(s.get_started_label ?? ""),
+        get_started_href: String(s.get_started_href ?? "/register"),
+        footer_platform_heading: String(s.footer_platform_heading ?? ""),
+        footer_workspaces_heading: String(s.footer_workspaces_heading ?? ""),
+        footer_account_heading: String(s.footer_account_heading ?? ""),
+        copyright_text: String(s.copyright_text ?? ""),
       });
     } catch {
       /* theme settings are optional; defaults remain */
@@ -1817,6 +1831,34 @@ export function CmsAdminClient({
                   <option value="Verdana, Geneva, sans-serif">Verdana sans</option>
                   <option value="ui-monospace, monospace">Monospace</option>
                 </select>
+              </label>
+              <label className="space-y-1 text-xs font-medium">
+                Sign in label
+                <input className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={themeSettings.sign_in_label ?? ""} onChange={(e) => setThemeSettings((s) => ({ ...s, sign_in_label: e.target.value }))} placeholder="Sign In" />
+              </label>
+              <label className="space-y-1 text-xs font-medium">
+                Get started label
+                <input className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={themeSettings.get_started_label ?? ""} onChange={(e) => setThemeSettings((s) => ({ ...s, get_started_label: e.target.value }))} placeholder="Get Started" />
+              </label>
+              <label className="space-y-1 text-xs font-medium">
+                Get started link
+                <input className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={themeSettings.get_started_href ?? "/register"} onChange={(e) => setThemeSettings((s) => ({ ...s, get_started_href: e.target.value }))} placeholder="/register" />
+              </label>
+              <label className="space-y-1 text-xs font-medium">
+                Footer platform heading
+                <input className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={themeSettings.footer_platform_heading ?? ""} onChange={(e) => setThemeSettings((s) => ({ ...s, footer_platform_heading: e.target.value }))} placeholder="Platform" />
+              </label>
+              <label className="space-y-1 text-xs font-medium">
+                Footer workspaces heading
+                <input className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={themeSettings.footer_workspaces_heading ?? ""} onChange={(e) => setThemeSettings((s) => ({ ...s, footer_workspaces_heading: e.target.value }))} placeholder="Workspaces" />
+              </label>
+              <label className="space-y-1 text-xs font-medium">
+                Footer account heading
+                <input className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={themeSettings.footer_account_heading ?? ""} onChange={(e) => setThemeSettings((s) => ({ ...s, footer_account_heading: e.target.value }))} placeholder="Account" />
+              </label>
+              <label className="space-y-1 text-xs font-medium md:col-span-2">
+                Copyright text
+                <input className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm dark:border-slate-700 dark:bg-slate-900" value={themeSettings.copyright_text ?? ""} onChange={(e) => setThemeSettings((s) => ({ ...s, copyright_text: e.target.value }))} placeholder="© 2026 Erasyntech. All rights reserved." />
               </label>
             </div>
             <div className="flex flex-wrap items-center gap-3">
