@@ -332,7 +332,6 @@ class PostgresCmsRepository:
             items = [self._build_admin_page(conn, r) for r in rows]
         return {"items": items, "total": int(total), "offset": offset, "limit": limit}
 
-    # ---- Translations & Navigation ----
     def _upsert_translation_in_tx(
         self,
         conn: psycopg.Connection[dict[str, Any]],
@@ -1394,6 +1393,96 @@ class PostgresCmsRepository:
                 "entity_id": r["entity_id"],
                 "outcome": r["outcome"],
                 "detail": r["detail_json"],
+                "created_at": r["created_at"].isoformat(),
+            }
+            for r in rows
+        ]
+        return {"items": items, "total": int(total), "offset": offset, "limit": limit}
+
+    def list_media_assets(
+        self,
+        *,
+        offset: int = 0,
+        limit: int = 25,
+        q: str | None = None,
+        visibility: str | None = None,
+    ) -> dict[str, Any]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if q and q.strip():
+            like = f"%{q.strip()}%"
+            clauses.append("(filename ilike %s or alt_text_en ilike %s or alt_text_bn ilike %s)")
+            params.extend([like, like, like])
+        if visibility and visibility.strip():
+            clauses.append("visibility = %s")
+            params.append(visibility.strip().upper())
+        where = f"where {' and '.join(clauses)}" if clauses else ""
+        with self._connect() as conn:
+            total = conn.execute(f"select count(*) as c from cms_media_asset {where}", params).fetchone()["c"]
+            rows = conn.execute(
+                f"select id, filename, mime_type, byte_size, alt_text_en, alt_text_bn, visibility, scan_status, created_at "
+                f"from cms_media_asset {where} order by created_at desc offset %s limit %s",
+                [*params, offset, limit],
+            ).fetchall()
+        items = [
+            {
+                "id": str(r["id"]),
+                "filename": r["filename"],
+                "mime_type": r["mime_type"],
+                "byte_size": int(r["byte_size"]),
+                "alt_text_en": r["alt_text_en"],
+                "alt_text_bn": r["alt_text_bn"],
+                "visibility": r["visibility"],
+                "scan_status": r["scan_status"],
+                "created_at": r["created_at"].isoformat(),
+            }
+            for r in rows
+        ]
+        return {"items": items, "total": int(total), "offset": offset, "limit": limit}
+
+    def list_page_revisions(
+        self, *, page_id: str, offset: int = 0, limit: int = 25
+    ) -> dict[str, Any]:
+        with self._connect() as conn:
+            page = conn.execute("select 1 from cms_page where id = %s", (page_id,)).fetchone()
+            if not page:
+                raise CmsError("Page not found", 404, "not_found")
+            total = conn.execute(
+                "select count(*) as c from cms_content_revision where page_id = %s",
+                (page_id,),
+            ).fetchone()["c"]
+            rows = conn.execute(
+                "select id, page_id, revision_number, change_summary, created_by, created_at "
+                "from cms_content_revision where page_id = %s order by revision_number desc offset %s limit %s",
+                (page_id, offset, limit),
+            ).fetchall()
+        items = [
+            {
+                "id": str(r["id"]),
+                "page_id": str(r["page_id"]),
+                "revision_number": int(r["revision_number"]),
+                "change_summary": r["change_summary"],
+                "created_by": r["created_by"],
+                "created_at": r["created_at"].isoformat(),
+            }
+            for r in rows
+        ]
+        return {"items": items, "total": int(total), "offset": offset, "limit": limit}
+
+    def list_slug_redirects(self, *, offset: int = 0, limit: int = 25) -> dict[str, Any]:
+        with self._connect() as conn:
+            total = conn.execute("select count(*) as c from cms_slug_redirect").fetchone()["c"]
+            rows = conn.execute(
+                "select id, from_slug, to_slug, status_code, created_at "
+                "from cms_slug_redirect order by created_at desc offset %s limit %s",
+                (offset, limit),
+            ).fetchall()
+        items = [
+            {
+                "id": str(r["id"]),
+                "from_slug": r["from_slug"],
+                "to_slug": r["to_slug"],
+                "status_code": int(r["status_code"]),
                 "created_at": r["created_at"].isoformat(),
             }
             for r in rows

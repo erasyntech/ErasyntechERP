@@ -1427,3 +1427,80 @@ class CmsService:
             "published_at": page.updated_at.isoformat(),
             "fallback_locale_used": fallback_used,
         }
+
+    def list_media_assets(
+        self,
+        *,
+        offset: int = 0,
+        limit: int = 25,
+        q: str | None = None,
+        visibility: str | None = None,
+    ) -> dict[str, Any]:
+        items_all = list(self.media.values())
+        if q and q.strip():
+            needle = q.strip().lower()
+            items_all = [
+                m
+                for m in items_all
+                if needle in m.filename.lower()
+                or needle in (m.alt_text_en or "").lower()
+                or needle in (m.alt_text_bn or "").lower()
+            ]
+        if visibility and visibility.strip():
+            vis = visibility.strip().upper()
+            items_all = [m for m in items_all if m.visibility == vis]
+        items_all.sort(key=lambda m: m.created_at, reverse=True)
+        sliced = items_all[offset : offset + limit]
+        return {
+            "items": [
+                {
+                    "id": m.id,
+                    "filename": m.filename,
+                    "mime_type": m.mime_type,
+                    "byte_size": m.byte_size,
+                    "alt_text_en": m.alt_text_en,
+                    "alt_text_bn": m.alt_text_bn,
+                    "visibility": m.visibility,
+                    "scan_status": m.scan_status,
+                    "created_at": m.created_at.isoformat(),
+                }
+                for m in sliced
+            ],
+            "total": len(items_all),
+            "offset": offset,
+            "limit": limit,
+        }
+
+    def list_page_revisions(
+        self, *, page_id: str, offset: int = 0, limit: int = 25
+    ) -> dict[str, Any]:
+        if page_id not in self.pages:
+            raise CmsError("Page not found", 404, "not_found")
+        revs = [r for r in self.revisions.values() if r.page_id == page_id]
+        revs.sort(key=lambda r: r.revision_number, reverse=True)
+        sliced = revs[offset : offset + limit]
+        return {
+            "items": [
+                {
+                    "id": r.id,
+                    "page_id": r.page_id,
+                    "revision_number": r.revision_number,
+                    "change_summary": r.change_summary,
+                    "created_by": r.created_by,
+                    "created_at": r.created_at.isoformat(),
+                }
+                for r in sliced
+            ],
+            "total": len(revs),
+            "offset": offset,
+            "limit": limit,
+        }
+
+    def list_slug_redirects(self, *, offset: int = 0, limit: int = 25) -> dict[str, Any]:
+        items_all = list(getattr(self, "redirects", {}).values())
+        return {
+            "items": items_all[offset : offset + limit],
+            "total": len(items_all),
+            "offset": offset,
+            "limit": limit,
+        }

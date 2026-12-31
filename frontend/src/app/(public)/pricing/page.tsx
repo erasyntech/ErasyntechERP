@@ -202,7 +202,7 @@ export default function PricingPage() {
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-600 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-300">
                   <th className="px-4 py-3">ERP Module</th>
-                  <th className="px-4 py-3">Add-on (Demo)</th>
+                  <th className="px-4 py-3">Add-on (Illustrative)</th>
                   <th className="px-4 py-3 text-center">Starter</th>
                   <th className="px-4 py-3 text-center">Business</th>
                   <th className="px-4 py-3 text-center">Professional</th>

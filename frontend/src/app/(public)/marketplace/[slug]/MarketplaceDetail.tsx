@@ -51,13 +51,13 @@ export function MarketplaceDetail({ mod }: { mod: MarketplaceModule }) {
                 <span className="text-xs font-medium text-slate-500">
                   Illustrative Add-on
                 </span>
-                <Badge tone="warning">Demo Price</Badge>
+                <Badge tone="warning">Illustrative Price</Badge>
               </div>
               <p className="text-2xl font-bold text-slate-900 dark:text-white">
                 ${mod.illustrativeMonthlyUsd}
                 <span className="text-xs font-normal text-slate-500">
                   {" "}
-                  / month (demo)
+                  / month (illustrative)
                 </span>
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -69,7 +69,7 @@ export function MarketplaceDetail({ mod }: { mod: MarketplaceModule }) {
               <div className="flex flex-col gap-2 pt-1">
                 <Link href="/onboarding">
                   <Button className="w-full" size="sm">
-                    Select in Onboarding (Demo)
+                    Select in Onboarding (Preview)
                   </Button>
                 </Link>
                 {mod.workspaceHref && (
@@ -86,7 +86,7 @@ export function MarketplaceDetail({ mod }: { mod: MarketplaceModule }) {
       </div>
 
       <DemoBanner
-        title="Interactive Module Preview (Demo)"
+        title="Interactive Module Preview"
         description="The metrics and sample rows below are illustrative previews. Live company records appear in your ERP Workspace after signing in."
       />
 
@@ -161,7 +161,7 @@ export function MarketplaceDetail({ mod }: { mod: MarketplaceModule }) {
               Simulated workspace snapshot for evaluation purposes
             </p>
           </div>
-          <Badge tone="warning">Demo Preview</Badge>
+          <Badge tone="warning">Preview</Badge>
         </CardHeader>
         <CardContent className="space-y-6 pt-5">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
