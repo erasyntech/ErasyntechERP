@@ -16,6 +16,7 @@ import {
   type CmsLocalizationItemDto,
 } from "@/lib/bff-client";
 import { CmsBlockRenderer } from "@/components/cms/CmsBlockRenderer";
+import { HeaderConfigEditor, FooterConfigEditor } from "@/components/cms/HeaderFooterConfigEditor";
 
 interface CmsMediaItemDto {
   id: string;
@@ -1743,6 +1744,13 @@ export function CmsAdminClient({
                         <Button size="sm" variant="outline" disabled={idx === builderBlocks.length - 1} onClick={() => setBuilderBlocks((prev) => moveItem(prev, idx, 1))}>↓</Button>
                         <Button size="sm" variant="outline" onClick={() => setBuilderBlocks((prev) => prev.filter((_, i) => i !== idx))}>Remove</Button>
                       </div>
+                      <input
+                        aria-label={`Block ${idx + 1} section key`}
+                        className="w-full rounded border border-slate-200 px-2 py-1 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        placeholder="Optional section_key (e.g. hero, industries, marketplace_preview, pricing_preview)"
+                        value={String(blk.section_key ?? "")}
+                        onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, section_key: e.target.value || undefined } : b)))}
+                      />
                       {(blk.type === "button") ? (
                         <div className="flex gap-2">
                           <input aria-label="Button label" className="w-full rounded border border-slate-300 px-2 py-1 text-sm dark:border-slate-700 dark:bg-slate-900" placeholder="Button label" value={String(blk.label ?? blk.text ?? "")} onChange={(e) => setBuilderBlocks((prev) => prev.map((b, i) => (i === idx ? { ...b, label: e.target.value } : b)))} />
@@ -1923,28 +1931,14 @@ export function CmsAdminClient({
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="space-y-1 text-xs font-medium">
-                Header config (JSON)
-                <textarea
-                  aria-label="Header config JSON"
-                  className="min-h-40 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
-                  value={themeSettings.header_config_json ?? ""}
-                  onChange={(e) => setThemeSettings((s) => ({ ...s, header_config_json: e.target.value }))}
-                  placeholder='{"layout":"default","logo_position":"left","logo_size":"md","sticky":true,"show_sign_in":true,"show_get_started":true,"show_locale_switcher":true,"show_theme_toggle":true,"mobile_nav_enabled":true}'
-                />
-                <span className="block text-[11px] text-slate-500">Keys: layout(default/centered), logo_position(left/center), logo_size(sm/md/lg), sticky, show_sign_in, show_get_started, show_locale_switcher, show_theme_toggle, mobile_nav_enabled.</span>
-              </label>
-              <label className="space-y-1 text-xs font-medium">
-                Footer config (JSON)
-                <textarea
-                  aria-label="Footer config JSON"
-                  className="min-h-40 w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-xs dark:border-slate-700 dark:bg-slate-900"
-                  value={themeSettings.footer_config_json ?? ""}
-                  onChange={(e) => setThemeSettings((s) => ({ ...s, footer_config_json: e.target.value }))}
-                  placeholder='{"layout":"4col","columns":[{"heading_en":"Platform","heading_bn":"প্ল্যাটফর্ম","links":[{"label_en":"Marketplace","label_bn":"মার্কেটপ্লেস","url":"/marketplace","visible":true}]}],"social_links":[{"label_en":"LinkedIn","label_bn":"লিংকডইন","url":"https://example.com","visible":true}],"contact":{"email":"","phone":"","address_en":"","address_bn":""}}'
-                />
-                <span className="block text-[11px] text-slate-500">Structured footer: columns[].heading_en/bn + links[].label_en/bn/url/visible; social_links[]; contact.email/phone/address_en/bn; layout (4col/3col).</span>
-              </label>
+              <HeaderConfigEditor
+                value={themeSettings.header_config_json ?? ""}
+                onChange={(nextJson) => setThemeSettings((s) => ({ ...s, header_config_json: nextJson }))}
+              />
+              <FooterConfigEditor
+                value={themeSettings.footer_config_json ?? ""}
+                onChange={(nextJson) => setThemeSettings((s) => ({ ...s, footer_config_json: nextJson }))}
+              />
             </div>
             <div className="flex flex-wrap items-center gap-3">
               <Button size="sm" onClick={() => void saveTheme()} disabled={!canWriteDraft}>Save theme settings</Button>
