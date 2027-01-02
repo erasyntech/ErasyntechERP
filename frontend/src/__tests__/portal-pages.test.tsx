@@ -29,8 +29,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("Redesigned SaaS ERP Portals", () => {
-  it("renders all 10 active ERP modules in the Marketplace and excludes blocked Payroll and Healthcare", () => {
-    render(<MarketplacePage />);
+  it("renders all 10 active ERP modules in the Marketplace and excludes blocked Payroll and Healthcare", async () => {
+    render(await MarketplacePage());
     expect(MARKETPLACE_MODULES.length).toBe(10);
     expect(screen.getByText("Inventory Management")).toBeInTheDocument();
     expect(screen.getByText("Manufacturing")).toBeInTheDocument();
@@ -42,8 +42,8 @@ describe("Redesigned SaaS ERP Portals", () => {
     expect(screen.queryByText("Inventory Management")).not.toBeInTheDocument();
   });
 
-  it("renders all 4 illustrative pricing tiers and switches billing cycle", () => {
-    render(<PricingPage />);
+  it("renders all 4 illustrative pricing tiers and switches billing cycle", async () => {
+    render(await PricingPage());
     expect(PRICING_TIERS.length).toBe(4);
     expect(screen.getByText("$79")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /yearly/i }));

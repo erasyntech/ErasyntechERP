@@ -68,12 +68,10 @@ export function PublicCmsSection({
   slug,
   sectionKey,
   fallback,
-  ...props
 }: {
   slug: string;
   sectionKey: string;
   fallback: React.ReactNode;
-  [key: string]: any;
 }) {
   const ctx = useContext(PublicCmsContext);
   const standalonePage = useFetchPublicCmsPage(ctx && ctx.slug === slug ? "" : slug, ctx ? ctx.__static === true : false);
@@ -91,7 +89,7 @@ export function PublicCmsSection({
     return <>{fallback}</>;
   }
 
-  return <CmsBlockRenderer blocks={matchingBlocks} {...props} />;
+  return <CmsBlockRenderer blocks={matchingBlocks} />;
 }
 
 /**
