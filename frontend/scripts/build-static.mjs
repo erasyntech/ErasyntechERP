@@ -65,7 +65,7 @@ try {
     copyFiltered(path.join(frontendDir, appFile), path.join(stageDir, appFile));
   }
 
-  for (const pubDir of ["about", "products", "contact", "pricing", "onboarding", "privacy", "terms"]) {
+  for (const pubDir of ["about", "marketplace", "products", "contact", "pricing", "onboarding", "privacy", "terms"]) {
     copyFiltered(
       path.join(frontendDir, "src/app/(public)", pubDir),
       path.join(stageDir, "src/app/(public)", pubDir)
