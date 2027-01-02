@@ -1,5 +1,7 @@
 "use client";
 
+import { PublicCmsContent, PublicCmsSection } from "@/components/cms/PublicCmsContent";
+
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2 } from "lucide-react";
@@ -28,15 +30,14 @@ const ONBOARDING_COPY = {
   },
 } as const;
 
-export default function OnboardingPage() {
+function OnboardingPageFallback() {
   const { locale: activeLocale } = useLocale();
   const c = ONBOARDING_COPY[activeLocale];
   const defaultIndustry = TARGET_INDUSTRIES[0]!;
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [industryId, setIndustryId] = useState(defaultIndustry.id);
   const selectedIndustry = useMemo(
-    () =>
-      TARGET_INDUSTRIES.find((i) => i.id === industryId) ?? defaultIndustry,
+    () => TARGET_INDUSTRIES.find((i) => i.id === industryId) ?? defaultIndustry,
     [industryId, defaultIndustry]
   );
 
@@ -65,15 +66,21 @@ export default function OnboardingPage() {
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-10 sm:px-6 lg:px-8">
-      <div className="space-y-2">
-        <Badge tone="info">{c.badge}</Badge>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-          {c.title}
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {c.subtitle}
-        </p>
-      </div>
+      <PublicCmsSection
+        slug="onboarding"
+        sectionKey="hero"
+        fallback={
+          <div className="space-y-2">
+            <Badge tone="info">{c.badge}</Badge>
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              {c.title}
+            </h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400">
+              {c.subtitle}
+            </p>
+          </div>
+        }
+      />
 
       <DemoBanner
         title="Onboarding Simulation Notice"
@@ -228,7 +235,7 @@ export default function OnboardingPage() {
       {step === 3 && (
         <Card>
           <CardHeader>
-            <CardTitle>Step 3: Workspace Localization &amp; Summary</CardTitle>
+            <CardTitle>Step 3: Workspace Localization & Summary</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -278,7 +285,7 @@ export default function OnboardingPage() {
               <p className="mt-1 text-slate-600 dark:text-slate-400">
                 Industry: <strong>{selectedIndustry.name}</strong> · Suggested
                 Tier: <strong>{selectedIndustry.recommendedTier}</strong> ·
-                Localization: <strong>{locale}</strong> /{" "}
+                Localization: <strong>{locale}</strong> /{" "}{" "}
                 <strong>{currency}</strong>
               </p>
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -333,4 +340,12 @@ export default function OnboardingPage() {
       )}
     </div>
   );
+}
+
+export default function OnboardingPage() {
+  // Single CMS-controlled render (same pattern as every other public
+  // page): published CMS content replaces the built-in fallback wizard;
+  // the wizard shows only when CMS content is unavailable. Rendering
+  // the fallback unconditionally as well duplicated the hero/wizard.
+  return <PublicCmsContent slug="onboarding" preferSectionedLayout fallback={<OnboardingPageFallback />} />;
 }

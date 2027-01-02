@@ -3896,13 +3896,14 @@ def create_bff_app(
             resolved_cms_service = CmsService(
                 repo=PostgresCmsRepository(resolved_cms_dsn),
                 scanner_fn=resolved_scanner_fn,
+                storage_backend=resolved_asset_storage,
             )
         elif env_name in {"production", "prod", "staging"}:
             raise RuntimeError(
                 "ERASYNTECH_CONTROL_DSN (or explicit cms_service) is required for persistent CMS storage in production/staging"
             )
         else:
-            resolved_cms_service = CmsService(scanner_fn=resolved_scanner_fn)
+            resolved_cms_service = CmsService(scanner_fn=resolved_scanner_fn, storage_backend=resolved_asset_storage)
 
     app.state.cms_service = resolved_cms_service
     app.include_router(create_cms_router(sessions=sessions, cms_service=resolved_cms_service))

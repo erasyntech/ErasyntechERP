@@ -12,6 +12,10 @@ from typing import Any
 import pytest
 
 from erasyntech_bff.app import create_bff_app
+from erasyntech_bff.asset_storage import (
+    AssetStorageValidationError,
+    validate_object_key,
+)
 from erasyntech_bff.media_scanner import (
     ClamAVInstreamScanner,
     ClamAVScannerConfig,
@@ -252,7 +256,40 @@ def test_bff_wiring_preserves_fail_closed_when_unconfigured_and_supports_di(
         )
         assert media["scan_status"] == "CLEAN"
         assert media["cdn_url"] is not None
+        stored_key = app_with_di.state.cms_service.media[media["id"]].storage_key
+        assert stored_key.startswith("cms-media/")
+        assert (
+            app_with_di.state.cms_service._storage_backend.get_bytes(stored_key)
+            == PNG_BYTES
+        )
     finally:
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_cms_media_storage_object_key_validation_stays_strict() -> None:
+    valid_cms_key = (
+        "cms-media/123e4567-e89b-42d3-a456-426614174000/hero-image.png"
+    )
+    valid_attachment_key = (
+        "inqilab-attachments/123e4567-e89b-42d3-a456-426614174000/1/2/"
+        + "a" * 32
+        + ".pdf"
+    )
+    assert validate_object_key(valid_cms_key) == valid_cms_key
+    assert validate_object_key(valid_attachment_key) == valid_attachment_key
+
+    for invalid_key in (
+        "cms-media/../hero.png",
+        "cms-media/not-a-uuid/hero.png",
+        "cms-media/123e4567-e89b-42d3-a456-426614174000/nested/hero.png",
+        "cms-media/123e4567-e89b-42d3-a456-426614174000/bad name.png",
+        "cms-media/123e4567-e89b-42d3-a456-426614174000/" + "a" * 121,
+        "cms-media/123e4567-e89b-42d3-a456-426614174000/",
+        "inqilab-attachments/../1/2/" + "a" * 32 + ".pdf",
+        "other-prefix/123e4567-e89b-42d3-a456-426614174000/hero.png",
+        "",
+    ):
+        with pytest.raises(AssetStorageValidationError):
+            validate_object_key(invalid_key)

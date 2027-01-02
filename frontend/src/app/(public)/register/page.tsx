@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
 import Link from "next/link";
 import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -18,7 +19,7 @@ import { FormField, Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { TARGET_INDUSTRIES } from "@/lib/demo-data";
 
-export default function RegisterPage() {
+function RegisterPageInner() {
   const [companyName, setCompanyName] = useState("");
   const [industry, setIndustry] = useState(
     TARGET_INDUSTRIES[0]?.id ?? "manufacturing"
@@ -214,5 +215,14 @@ export default function RegisterPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <>
+      <PublicCmsContent slug="register" fallback={null} />
+      <RegisterPageInner />
+    </>
   );
 }

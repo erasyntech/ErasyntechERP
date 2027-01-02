@@ -2,6 +2,7 @@ import React from "react";
 import Link from "next/link";
 import { AlertTriangle, Eye } from "lucide-react";
 import type { PreviewExchangeResult } from "@/lib/cms-preview";
+import { renderCmsBlock } from "@/components/cms/CmsBlockRenderer";
 
 function describePreviewError(result: Extract<PreviewExchangeResult, { ok: false }>): {
   heading: string;
@@ -34,20 +35,7 @@ function describePreviewError(result: Extract<PreviewExchangeResult, { ok: false
 }
 
 function renderBlock(blk: Record<string, unknown>, idx: number) {
-  if (typeof blk.text === "string") {
-    return <p key={idx}>{blk.text}</p>;
-  }
-  if (typeof blk.content === "string") {
-    return <p key={idx}>{blk.content}</p>;
-  }
-  if (typeof blk.heading === "string") {
-    return (
-      <h2 key={idx} className="text-xl font-semibold text-slate-900 dark:text-white">
-        {blk.heading}
-      </h2>
-    );
-  }
-  return null;
+  return renderCmsBlock(blk, idx);
 }
 
 export function CmsPreviewView({

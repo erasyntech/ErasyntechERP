@@ -2,6 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import { notFound, permanentRedirect } from "next/navigation";
 import type { PublicCmsPageDto } from "@/lib/bff-client";
+import { CmsBlockRenderer } from "@/components/cms/CmsBlockRenderer";
 
 const BFF_ORIGIN = process.env.BFF_INTERNAL_URL || "http://127.0.0.1:8000";
 
@@ -53,9 +54,23 @@ export async function buildLocalizedCmsMetadata(
   }
   const page = outcome.data;
   const prefix = urlLocale === "bn" ? "/bn" : "/en";
+  const ogTitle = page.seo_title || page.title;
+  const ogDescription = page.seo_description || page.excerpt;
   return {
-    title: page.seo_title || page.title,
-    description: page.seo_description || page.excerpt,
+    title: ogTitle,
+    description: ogDescription,
+    openGraph: {
+      title: ogTitle,
+      description: ogDescription,
+      type: "website",
+      images: page.og_image_url ? [{ url: page.og_image_url }] : undefined,
+    },
+    twitter: {
+      card: page.og_image_url ? "summary_large_image" : "summary",
+      title: ogTitle,
+      description: ogDescription,
+      images: page.og_image_url ? [page.og_image_url] : undefined,
+    },
     alternates: {
       canonical: `${prefix}/${page.localized_slug}`,
       languages: {
@@ -101,13 +116,7 @@ export async function LocalizedCmsPageView({
           <p className="text-base text-slate-600 dark:text-slate-300">{page.excerpt}</p>
         )}
       </header>
-      <div className="space-y-4">
-        {page.blocks.map((blk, idx) => (
-          <div key={idx} className="text-slate-700 dark:text-slate-200">
-            {typeof blk.text === "string" ? <p>{blk.text}</p> : null}
-          </div>
-        ))}
-      </div>
+      <CmsBlockRenderer blocks={page.blocks} />
     </article>
   );
 }

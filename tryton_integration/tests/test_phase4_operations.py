@@ -477,7 +477,12 @@ def test_sales_to_cash_workflow_and_cancellation(tx) -> None:
         assert shipment.state == "done"
 
         inv = sale.invoices[0]
-        Invoice.post([inv])
+        # Pin the accounting date to the test fiscal year and suppress the
+        # interactive past-payment-date prompt: the fixture is independent of
+        # the date the suite runs on.
+        with transaction.set_context(_skip_warnings=True):
+            Invoice.write([inv], {"invoice_date": date(2026, 2, 2)})
+            Invoice.post([inv])
         assert inv.state == "posted"
         assert inv.move.state == "posted"
         assert inv.total_amount == Decimal("200.00")

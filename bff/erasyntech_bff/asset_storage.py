@@ -33,6 +33,10 @@ _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._ -]+")
 _OBJECT_KEY_RE = re.compile(
     r"^inqilab-attachments/[0-9a-f-]+/[0-9]+/[0-9]+/[0-9a-f]{32}\.[a-z0-9]+$"
 )
+_CMS_MEDIA_OBJECT_KEY_RE = re.compile(
+    r"^cms-media/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/"
+    r"[A-Za-z0-9._-]{1,120}$"
+)
 
 
 class AssetStorageError(RuntimeError):
@@ -50,7 +54,10 @@ class AssetStorageNotFoundError(FileNotFoundError):
 def validate_object_key(object_key: str) -> str:
     if not object_key or ".." in object_key or object_key.startswith("/"):
         raise AssetStorageValidationError("Invalid storage object key")
-    if not _OBJECT_KEY_RE.match(object_key):
+    if not (
+        _OBJECT_KEY_RE.match(object_key)
+        or _CMS_MEDIA_OBJECT_KEY_RE.match(object_key)
+    ):
         raise AssetStorageValidationError("Malformed storage object key")
     return object_key
 
