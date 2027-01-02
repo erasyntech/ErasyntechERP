@@ -477,7 +477,9 @@ def test_sales_to_cash_workflow_and_cancellation(tx) -> None:
         assert shipment.state == "done"
 
         inv = sale.invoices[0]
-        Invoice.post([inv])
+        Invoice.write([inv], {"invoice_date": date(2026, 2, 2)})
+        with transaction.set_context(_skip_warnings=True):
+            Invoice.post([inv])
         assert inv.state == "posted"
         assert inv.move.state == "posted"
         assert inv.total_amount == Decimal("200.00")
