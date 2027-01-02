@@ -670,7 +670,7 @@ def create_cms_router(
     @router.get("/api/v1/admin/cms/media/{asset_id}/content")
     def admin_cms_media_content(
         asset_id: str,
-        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_PAGE_READ)),
+        _session: SessionRecord = Depends(require_platform_access(PlatformPermission.CMS_MEDIA_MANAGE)),
     ) -> Response:
         try:
             data, mime, filename = cms_service.get_media_content_bytes(asset_id, public_only=False)

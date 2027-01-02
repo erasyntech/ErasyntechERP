@@ -280,10 +280,80 @@ def test_cms2_typed_blocks_and_media_content_delivery() -> None:
         json={"filename": "typed-admin.png", "declared_mime": "image/png", "content_base64": png, "alt_text_en": "Admin", "visibility": "ADMIN_ONLY"},
     )
     assert up_admin.status_code == 201
-    assert anon.get(f"/api/v1/public/cms/media/{up_admin.json()['id']}/content").status_code == 404
-    admin_content = editor.get(f"/api/v1/admin/cms/media/{up_admin.json()['id']}/content")
-    assert admin_content.status_code == 200
-    assert admin_content.content == png_raw
+    admin_media_id = up_admin.json()["id"]
+    super_client, _ = cl["super"]
+    tenant_client, _ = cl["tenant"]
+
+    # Unauthenticated and roles without cms:media:manage fail closed.
+    assert anon.get(f"/api/v1/public/cms/media/{admin_media_id}/content").status_code == 404
+    assert anon.get(f"/api/v1/admin/cms/media/{admin_media_id}/content").status_code == 401
+    assert tenant_client.get(f"/api/v1/admin/cms/media/{admin_media_id}/content").status_code == 403
+    assert author.get(f"/api/v1/admin/cms/media/{admin_media_id}/content").status_code == 403
+    assert reviewer.get(f"/api/v1/admin/cms/media/{admin_media_id}/content").status_code == 403
+    assert publisher.get(f"/api/v1/admin/cms/media/{admin_media_id}/content").status_code == 403
+
+    # Roles with cms:media:manage (cms_editor, super_admin) can retrieve ADMIN_ONLY content.
+    for authorized_client in (editor, super_client):
+        admin_content = authorized_client.get(f"/api/v1/admin/cms/media/{admin_media_id}/content")
+        assert admin_content.status_code == 200
+        assert admin_content.content == png_raw
+        assert admin_content.headers.get("cache-control") == "no-store, private"
+
+    # Public media remains served only when visibility is PUBLIC and scan_status is CLEAN.
+    pub_media_id = up_pub.json()["id"]
+    assert anon.get(f"/api/v1/public/cms/media/{pub_media_id}/content").status_code == 200
+    cms.media[pub_media_id].scan_status = "QUARANTINED"
+    assert anon.get(f"/api/v1/public/cms/media/{pub_media_id}/content").status_code == 404
+    cms.media[pub_media_id].scan_status = "CLEAN"
+    assert anon.get(f"/api/v1/public/cms/media/{pub_media_id}/content").status_code == 200
+    cms.media[pub_media_id].visibility = "ADMIN_ONLY"
+    assert anon.get(f"/api/v1/public/cms/media/{pub_media_id}/content").status_code == 404
+
+
+def test_cms2_admin_media_content_explicit_permission_grant() -> None:
+    from erasyntech_bff.platform_permissions import PlatformPermission
+    from erasyntech_bff.security import ServerSessionStore
+
+    cms = CmsService(scanner_fn=lambda _d, _m: "CLEAN")
+    session_store = ServerSessionStore()
+    app = create_bff_app(
+        control_plane=_FakeControlPlane(),
+        tryton=_FakeTrytonAdapter(),
+        cms_service=cms,
+        session_store=session_store,
+    )
+    cl = _clients(app)
+    author, a_csrf = cl["author"]
+    publisher, _ = cl["publisher"]
+
+    png_raw = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+    png = base64.b64encode(png_raw).decode()
+    up_admin = author.post(
+        "/api/v1/admin/cms/media",
+        headers={"X-CSRF-Token": a_csrf},
+        json={
+            "filename": "pub-perm-admin.png",
+            "declared_mime": "image/png",
+            "content_base64": png,
+            "alt_text_en": "Admin Only",
+            "visibility": "ADMIN_ONLY",
+        },
+    )
+    assert up_admin.status_code == 201
+    admin_media_id = up_admin.json()["id"]
+
+    # By default, cms_publisher does not hold cms:media:manage and is denied.
+    assert publisher.get(f"/api/v1/admin/cms/media/{admin_media_id}/content").status_code == 403
+
+    # Explicitly granting cms:media:manage on the session allows retrieval without altering role defaults.
+    sid = publisher.cookies.get("erasyntech_session")
+    assert sid is not None
+    rec = session_store.get(sid)
+    assert rec is not None
+    rec.platform_permissions = rec.platform_permissions | frozenset({PlatformPermission.CMS_MEDIA_MANAGE})
+    allowed = publisher.get(f"/api/v1/admin/cms/media/{admin_media_id}/content")
+    assert allowed.status_code == 200
+    assert allowed.content == png_raw
 
 
 def test_cms2_scheduled_run_due_endpoint() -> None:
