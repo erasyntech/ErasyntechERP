@@ -1,5 +1,5 @@
 "use client";
-import { PublicCmsContent } from "@/components/cms/PublicCmsContent";
+import { PublicCmsContent, PublicCmsSection } from "@/components/cms/PublicCmsContent";
 
 import React from "react";
 import { Shield } from "lucide-react";
@@ -88,37 +88,49 @@ function PrivacyPageFallback() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-8 px-4 py-10 sm:px-6 lg:px-8">
-      <div className="space-y-3">
-        <Badge tone="warning">{c.badge}</Badge>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-          {c.title}
-        </h1>
-        <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-          {c.subtitle}
-        </p>
-      </div>
+      <PublicCmsSection
+        slug="privacy"
+        sectionKey="hero"
+        fallback={
+          <div className="space-y-3">
+            <Badge tone="warning">{c.badge}</Badge>
+            <h1 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+              {c.title}
+            </h1>
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+              {c.subtitle}
+            </p>
+          </div>
+        }
+      />
 
-      <div className="space-y-4">
-        {c.sections.map((section) => (
-          <Card key={section.heading}>
-            <CardHeader>
-              <div className="flex items-center gap-2">
-                <Shield className="h-4 w-4 text-teal-600" aria-hidden="true" />
-                <CardTitle className="text-base">{section.heading}</CardTitle>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                {section.body}
-              </p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <PublicCmsSection
+        slug="privacy"
+        sectionKey="sections"
+        fallback={
+          <div className="space-y-4">
+            {c.sections.map((section) => (
+              <Card key={section.heading}>
+                <CardHeader>
+                  <div className="flex items-center gap-2">
+                    <Shield className="h-4 w-4 text-teal-600" aria-hidden="true" />
+                    <CardTitle className="text-base">{section.heading}</CardTitle>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+                    {section.body}
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        }
+      />
     </div>
   );
 }
 
 export default function PrivacyPage() {
-  return <PublicCmsContent slug="privacy" fallback={<PrivacyPageFallback />} />;
+  return <PublicCmsContent slug="privacy" preferSectionedLayout fallback={<PrivacyPageFallback />} />;
 }
