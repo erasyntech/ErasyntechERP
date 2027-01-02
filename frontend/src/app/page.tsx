@@ -1,6 +1,6 @@
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Globe2, Layers, ShieldCheck, Database, Lock, CheckCircle2, Wrench } from "lucide-react";
+import { ArrowRight, Globe2, Layers, ShieldCheck, Database, CheckCircle2, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -15,20 +15,50 @@ const HOME_COPY = {
     heroTitleLead: "Enterprise operations,",
     heroTitleAccent: "modular by design.",
     heroSubtitle:
-      "Erasyntech ERP delivers an isolated, database-per-customer SaaS platform for companies, institutions, and multi-branch enterprises. Start with an industry-tailored core and activate only the modules your teams need.",
+      "Erasyntech ERP delivers an isolated, database-per-customer SaaS platform for companies, businesses, organizations, and educational institutions. Start with an industry-tailored core and activate only the modules your teams need.",
     ctaOnboarding: "Start Hybrid Onboarding",
     ctaProducts: "Explore Products",
     ctaMarketplace: "Explore 11 Modules",
+    panelTitle: "Why Organizations Choose a Modular Architecture",
+    panelItems: [
+      {
+        title: "Database-per-Customer Isolation",
+        text: "Each customer operates in a dedicated tenant database managed through a central SaaS control registry to keep organizational records separated.",
+      },
+      {
+        title: "Hybrid Onboarding Model",
+        text: "Select your industry to receive a recommended ERP package, then enable additional core or custom modules as operations expand.",
+      },
+      {
+        title: "Bilingual & Regional Readiness",
+        text: "Built with English (en-US) and Bangla (bn-BD) support, multi-currency planning (BDT/USD), and configurable regional tax rules.",
+      },
+    ],
   },
   "bn-BD": {
     heroBadge: "মডুলার এন্টারপ্রাইজ ক্লাউড ইআরপি",
     heroTitleLead: "এন্টারপ্রাইজ পরিচালনা,",
     heroTitleAccent: "নকশায় সম্পূর্ণ মডুলার।",
     heroSubtitle:
-      "ইরাসিনটেক ইআরপি কোম্পানি, প্রতিষ্ঠান এবং বহু-শাখা ব্যবসার জন্য সম্পূর্ণ আলাদা ডেটাবেস-ভিত্তিক SaaS প্ল্যাটফর্ম প্রদান করে। শিল্প-উপযোগী কোর দিয়ে শুরু করুন এবং কেবল প্রয়োজনীয় মডিউলগুলো সক্রিয় করুন।",
+      "ইরাসিনটেক ইআরপি কোম্পানি, ব্যবসা, সংস্থা এবং শিক্ষা প্রতিষ্ঠানের জন্য পৃথক ডেটাবেস-ভিত্তিক SaaS প্ল্যাটফর্ম প্রদান করে। শিল্প-উপযোগী কোর প্যাকেজ দিয়ে শুরু করুন এবং কেবল প্রয়োজনীয় মডিউলগুলো সক্রিয় করুন।",
     ctaOnboarding: "হাইব্রিড অনবোর্ডিং শুরু করুন",
     ctaProducts: "পণ্যসমূহ দেখুন",
     ctaMarketplace: "১১টি মডুল দেখুন",
+    panelTitle: "কেন মডুলার আর্কিটেকচার গুরুত্বপূর্ণ",
+    panelItems: [
+      {
+        title: "গ্রাহক-ভিত্তিক পৃথক ডেটাবেস",
+        text: "কেন্দ্রীয় SaaS কন্ট্রোল রেজিস্ট্রির মাধ্যমে প্রতিটি প্রতিষ্ঠানের জন্য আলাদা টেন্যান্ট ডেটাবেস ব্যবহার করা হয়, যাতে তথ্য সম্পূর্ণ পৃথক থাকে।",
+      },
+      {
+        title: "হাইব্রিড অনবোর্ডিং মডেল",
+        text: "আপনার শিল্প নির্বাচন করে প্রস্তাবিত ইআরপি প্যাকেজ গ্রহণ করুন এবং কার্যক্রম বাড়ার সাথে সাথে অতিরিক্ত কোর বা কাস্টম মডিউল চালু করুন।",
+      },
+      {
+        title: "দ্বিভাষিক ও আঞ্চলিক প্রস্তুতি",
+        text: "ইংরেজি (en-US) ও বাংলা (bn-BD) সমর্থন, বহু-মুদ্রা পরিকল্পনা (BDT/USD) এবং কনফিগারযোগ্য আঞ্চলিক কর বিধির জন্য প্রস্তুত।",
+      },
+    ],
   },
 } as const;
 
@@ -71,21 +101,16 @@ export default async function LandingPage({
     <PublicCmsContent slug="home" preferSectionedLayout fallback={
         <div>
           {/* Fallback hero section using HOME_COPY when CMS data unavailable */}
-          <section className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950">
+          <section className="border-b border-slate-200 bg-white py-16 dark:border-slate-800 dark:bg-slate-950 lg:py-20">
             <PublicCmsSection
               slug="home"
               sectionKey="hero"
               fallback={
-            <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-16 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-20">
+            <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8">
               <div className="space-y-6 lg:col-span-7">
-                <div className="inline-flex items-center gap-2 rounded-full border border-[#0033CC]/30 bg-[#EEF2FF] px-3 py-1 text-xs font-medium text-[#001A99] dark.border-[#0033CC]/60 dark:bg-[#080D24] dark.text-[#00D4FF]">
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{c.heroBadge}</span>
-                </div>
-
-                <h1 className="text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl lg:text-5xl dark:text-white">
+                <h1 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl dark:text-white">
                   {c.heroTitleLead}{" "}
-                  <span className="text-[#0033CC] dark.text-[#00D4FF]">
+                  <span className="bg-gradient-to-r from-[#0033CC] to-[#5A00D6] bg-clip-text text-transparent dark:from-[#00D4FF] dark:to-[#5A00D6]">
                     {c.heroTitleAccent}
                   </span>
                 </h1>
@@ -95,58 +120,34 @@ export default async function LandingPage({
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <Link href="/onboarding">
-                    <Button size="lg">
-                      Start Hybrid Onboarding
-                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </Link>
-                  <Link href="/products">
-                    <Button variant="outline" size="lg">
-                      Explore Products
-                    </Button>
-                  </Link>
-                  <Link href="/marketplace">
-                    <Button variant="ghost" size="lg">
-                      Explore 11 Modules
-                    </Button>
+                  <Link
+                    href="/products"
+                    className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-[#0033CC] to-[#5A00D6] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:from-[#001A99] hover:to-[#5A00D6] focus-visible:ring-2 focus-visible:ring-[#00D4FF] focus-visible:ring-offset-2"
+                  >
+                    {c.ctaProducts}
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </div>
-
               </div>
 
               <div className="lg:col-span-5">
-                <Card className="border-slate-200 bg-slate-900 text-slate-100 dark.border-slate-800">
-                  <CardHeader className="border-b border-slate-800 pb-4">
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-base text-white">Why Erasyntech ERP</CardTitle>
-                      <Badge tone="info">Enterprise Ready</Badge>
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4 pt-5 text-xs">
-                    <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                      <Database className="mt-0.5 h-4 w-4 shrink-0 text-[#00D4FF]" aria-hidden="true" />
-                      <div>
-                        <p className="font-semibold text-white">1. Dedicated Customer Workspaces</p>
-                        <p className="mt-0.5 text-slate-400">Every organization operates in an isolated environment so company records remain private and secure.</p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                      <Layers className="mt-0.5 h-4 w-4 shrink-0 text-[#00D4FF]" aria-hidden="true" />
-                      <div>
-                        <p className="font-semibold text-white">2. Start Lean, Scale Modularly</p>
-                        <p className="mt-0.5 text-slate-400">Activate Accounting, Sales, Purchase, Inventory, Manufacturing, HR, POS, Projects, and Timesheets.</p>
-                      </div>
-                    </div>
-                    <div className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                      <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#00D4FF]" aria-hidden="true" />
-                      <div>
-                        <p className="font-semibold text-white">3. Role-Based Access Control</p>
-                        <p className="mt-0.5 text-slate-400">Granular permissions ensure teams see only the modules and records they are authorized to manage.</p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
+                <div className="rounded-2xl border border-slate-200 bg-slate-900 p-6 text-slate-100 shadow-sm dark:border-slate-800">
+                  <h3 className="mb-4 text-base font-semibold text-white">{c.panelTitle}</h3>
+                  <div className="space-y-4 text-xs">
+                    {c.panelItems.map((item, idx) => {
+                      const PanelIcon = [Database, Layers, ShieldCheck][idx % 3] ?? Database;
+                      return (
+                        <div key={item.title} className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                          <PanelIcon className="mt-0.5 h-4 w-4 shrink-0 text-[#00D4FF]" aria-hidden="true" />
+                          <div>
+                            <p className="font-semibold text-white">{item.title}</p>
+                            <p className="mt-0.5 leading-relaxed text-slate-300">{item.text}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
               }

@@ -1,4 +1,5 @@
 import React from "react";
+import { ArrowRight, Database, Layers, ShieldCheck } from "lucide-react";
 
 function str(v: unknown): string {
   return typeof v === "string" ? v : "";
@@ -9,6 +10,112 @@ function safeUrl(v: unknown): string | null {
   if (!s) return null;
   if (s.startsWith("/") || s.startsWith("https://") || s.startsWith("http://")) return s;
   return null;
+}
+
+const PANEL_ICONS = [Database, Layers, ShieldCheck];
+
+function HighlightedTitle({ title }: { title: string }) {
+  const cut = title.lastIndexOf(", ");
+  if (cut < 0) return <>{title}</>;
+  return (
+    <>
+      {title.slice(0, cut + 1) + " "}
+      <span className="bg-gradient-to-r from-[#0033CC] to-[#5A00D6] bg-clip-text text-transparent dark:from-[#00D4FF] dark:to-[#5A00D6]">
+        {title.slice(cut + 2)}
+      </span>
+    </>
+  );
+}
+
+function HeroSection({
+  blk,
+  panelTitle,
+  panelItems,
+}: {
+  blk: Record<string, unknown>;
+  panelTitle?: string | null;
+  panelItems?: Array<Record<string, unknown>> | null;
+}) {
+  const title = str(blk.title) || str(blk.heading) || str(blk.text);
+  const subtitle = str(blk.subtitle);
+  const ctaHref = safeUrl(blk.cta_url) || safeUrl(blk.cta_href);
+  const ctaLabel = str(blk.cta_label);
+  const secondaryHref = safeUrl(blk.secondary_cta_url);
+  const secondaryLabel = str(blk.secondary_cta_label);
+  const eyebrow = str(blk.eyebrow) || str(blk.badge);
+  const img = safeUrl(blk.image_url);
+  const hasPanel = Boolean(panelItems && panelItems.length);
+  const textCol = hasPanel || img ? "lg:col-span-7" : "lg:col-span-12";
+  return (
+    <section className="mx-auto grid w-full max-w-7xl gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8">
+      <div className={`space-y-6 ${textCol}`}>
+        {eyebrow ? (
+          <span className="inline-flex items-center gap-2 rounded-full border border-[#0033CC]/30 bg-[#EEF2FF] px-3 py-1 text-xs font-medium text-[#001A99] dark:border-[#0033CC]/60 dark:bg-[#080D24] dark:text-[#00D4FF]">
+            {eyebrow}
+          </span>
+        ) : null}
+        {title ? (
+          <h2 className="text-4xl font-bold tracking-tight text-slate-900 sm:text-5xl dark:text-white">
+            <HighlightedTitle title={title} />
+          </h2>
+        ) : null}
+        {subtitle ? (
+          <p className="max-w-2xl text-base leading-relaxed text-slate-600 dark:text-slate-300">{subtitle}</p>
+        ) : null}
+        {ctaHref && ctaLabel ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <a
+              href={ctaHref}
+              className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-[#0033CC] to-[#5A00D6] px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:from-[#001A99] hover:to-[#5A00D6] focus-visible:ring-2 focus-visible:ring-[#00D4FF] focus-visible:ring-offset-2"
+            >
+              {ctaLabel}
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </a>
+            {secondaryHref && secondaryLabel ? (
+              <a
+                href={secondaryHref}
+                className="inline-flex items-center rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 dark:border-slate-700 dark:bg-transparent dark:text-slate-200 dark:hover:bg-slate-800"
+              >
+                {secondaryLabel}
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      {hasPanel ? (
+        <div className="lg:col-span-5">
+          <div className="rounded-2xl border border-slate-200 bg-slate-900 p-6 text-slate-100 shadow-sm dark:border-slate-800">
+            {panelTitle ? (
+              <h3 className="mb-4 text-base font-semibold text-white">{panelTitle}</h3>
+            ) : null}
+            <div className="space-y-4 text-xs">
+              {panelItems!.map((it, i) => {
+                const Icon = PANEL_ICONS[i % PANEL_ICONS.length] ?? Database;
+                return (
+                  <div key={i} className="flex items-start gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
+                    {str(it.icon) ? (
+                      <span className="mt-0.5 text-base" aria-hidden>{str(it.icon)}</span>
+                    ) : (
+                      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#00D4FF]" aria-hidden="true" />
+                    )}
+                    <div>
+                      {str(it.title) ? <p className="font-semibold text-white">{str(it.title)}</p> : null}
+                      {str(it.text) ? <p className="mt-0.5 leading-relaxed text-slate-300">{str(it.text)}</p> : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : img ? (
+        <div className="lg:col-span-5">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={img} alt="" className="max-h-96 w-auto rounded-lg object-contain" />
+        </div>
+      ) : null}
+    </section>
+  );
 }
 
 export function renderCmsBlock(blk: Record<string, unknown>, idx: number): React.ReactNode {
@@ -102,31 +209,7 @@ export function renderCmsBlock(blk: Record<string, unknown>, idx: number): React
   }
 
   if (type === "hero") {
-    const title = str(blk.title) || text;
-    const subtitle = str(blk.subtitle);
-    const ctaHref = safeUrl(blk.cta_url);
-    const img = safeUrl(blk.image_url);
-    return (
-      <section key={idx} className="space-y-3 rounded-2xl bg-slate-50 p-6 dark:bg-slate-900 sm:p-10">
-        {title ? (
-          <h2 className="text-3xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-4xl">{title}</h2>
-        ) : null}
-        {subtitle ? <p className="max-w-2xl text-base text-slate-600 dark:text-slate-300">{subtitle}</p> : null}
-        {img ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={img} alt="" className="max-h-96 w-auto rounded-lg object-contain" />
-        ) : null}
-        {ctaHref && str(blk.cta_label) ? (
-          <a
-            href={ctaHref}
-            className="inline-flex items-center rounded-md px-4 py-2 text-sm font-medium text-white"
-            style={{ background: "var(--cms-primary, #0f172a)" }}
-          >
-            {str(blk.cta_label)}
-          </a>
-        ) : null}
-      </section>
-    );
+    return <HeroSection key={idx} blk={blk} />;
   }
 
   if (type === "features" || type === "cards") {
@@ -248,11 +331,38 @@ export function renderCmsBlock(blk: Record<string, unknown>, idx: number): React
 }
 
 export function CmsBlockRenderer({ blocks }: { blocks: Array<Record<string, unknown>> }) {
-  return (
-    <div className="space-y-4 text-slate-700 dark:text-slate-200">
-      {blocks.map((blk, idx) => (
-        <React.Fragment key={idx}>{renderCmsBlock(blk, idx)}</React.Fragment>
-      ))}
-    </div>
-  );
+  const out: React.ReactNode[] = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const blk = blocks[i];
+    // Split-hero pairing (reference design): a hero block immediately
+    // followed by a features/cards block — optionally with an
+    // intervening heading that titles the panel — renders as the
+    // two-column hero with the features as the dark navy side panel.
+    // All copy still comes verbatim from the CMS blocks.
+    if (blk && str(blk.type).toLowerCase() === "hero") {
+      const next = blocks[i + 1];
+      const nextType = next ? str(next.type).toLowerCase() : "";
+      const afterNext = blocks[i + 2];
+      const afterType = afterNext ? str(afterNext.type).toLowerCase() : "";
+      if (next && (nextType === "features" || nextType === "cards")) {
+        const items = Array.isArray(next.items) ? (next.items as Array<Record<string, unknown>>) : [];
+        if (items.length) {
+          out.push(<HeroSection key={i} blk={blk} panelItems={items} />);
+          i += 1;
+          continue;
+        }
+      } else if (next && afterNext && nextType === "heading" && (afterType === "features" || afterType === "cards")) {
+        const items = Array.isArray(afterNext.items) ? (afterNext.items as Array<Record<string, unknown>>) : [];
+        if (items.length) {
+          out.push(
+            <HeroSection key={i} blk={blk} panelTitle={str(next.heading) || undefined} panelItems={items} />,
+          );
+          i += 2;
+          continue;
+        }
+      }
+    }
+    if (blk) out.push(<React.Fragment key={i}>{renderCmsBlock(blk, i)}</React.Fragment>);
+  }
+  return <div className="space-y-10 text-slate-700 dark:text-slate-200">{out}</div>;
 }
